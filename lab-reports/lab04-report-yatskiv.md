@@ -33,9 +33,11 @@ users (id, full_name, email, password_hash, role)
 groups (id, name, course) ─────── schedule_entries.group_id
 subjects (id, name) ───────────── schedule_entries.subject_id
 classrooms (id, name) ─────────── schedule_entries.classroom_id
-schedule_entries (id, day_of_week, pair_number, starts_at, ends_at, is_published)
+schedule_entries (id, day_of_week, pair_number, starts_at, ends_at,
+                  lesson_type, subgroup, is_published)
   └── lesson_comments.schedule_entry_id
 feedback (id, name, email, message, created_at)
+schedule_imports (id, original_name, stored_name, ocr_text, created_at)
 ```
 
 `schedule_entries` має зовнішні ключі на групу, дисципліну, викладача та
@@ -52,6 +54,11 @@ feedback (id, name, email, message, created_at)
 - Викладач бачить лише власні заняття й може створити, змінити або видалити
   коментар до них. Коментар відображається студентам у публічному розкладі.
 - Маршрути кабінетів закриті перевіркою ролі; паролі зберігаються як хеші.
+- Тип заняття й підгрупа зберігаються окремо від назви предмета. Фото розкладу
+  можна завантажити для OCR; розпізнаний текст перевіряється вручну.
+
+Адмінпанель із демонстраційними даними: [огляд](screenshots/lab04-admin-overview.png)
+та [формування розкладу](screenshots/lab04-admin-schedule.png).
 
 ## 5. Перевірка
 
