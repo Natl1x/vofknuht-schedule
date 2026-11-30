@@ -23,7 +23,7 @@ git status
 
 ## Внесок і Git workflow
 
-Усі наявні модулі проєкту створено та супроводжено в цьому репозиторії. Для лабораторної №2 додано цей звіт, [CHANGELOG](../CHANGELOG.md) і відтворювану вправу з конфліктом. Робота відстежується у [GitHub Issue №1](https://github.com/Natl1x/vofknuht-schedule/issues/1), виконана в гілці [`feature/lab02-git-workflow`](https://github.com/Natl1x/vofknuht-schedule/tree/feature/lab02-git-workflow) і подана як [чернетка PR №3](https://github.com/Natl1x/vofknuht-schedule/pull/3). Рецензію іншого учасника не можна замінити самостійним злиттям.
+Усі наявні модулі проєкту створено та супроводжено в цьому репозиторії. Для лабораторної №2 додано цей звіт, [CHANGELOG](../CHANGELOG.md) і відтворювану вправу з конфліктом. Робота відстежується у [GitHub Issue №1](https://github.com/Natl1x/vofknuht-schedule/issues/1), виконана в гілці `feature/lab02-git-workflow` і подана як [PR №3](https://github.com/Natl1x/vofknuht-schedule/pull/3). Злиття PR у `main` не замінює рецензію іншого учасника; її не було.
 
 Конфлікт злиття відтворено скриптом [conflict_demo.py](../lab02/conflict_demo.py) у тимчасовому репозиторії. Він створює гілки `feature/left` і `feature/right`, змінює однаковий рядок README, зливає першу гілку, отримує конфлікт під час злиття другої та зберігає обидві зміни у розв'язанні. Тимчасовий репозиторій видаляється після запуску; історія основного проєкту від вправи не змінюється.
 

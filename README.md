@@ -8,7 +8,7 @@ Flask-застосунок для перегляду та формування �
 
 | Робота | Результат |
 | --- | --- |
-| [№2](lab-reports/lab02-report-yatskiv.md) | Git workflow, вправа з конфліктом, [чернетка PR №3](https://github.com/Natl1x/vofknuht-schedule/pull/3) |
+| [№2](lab-reports/lab02-report-yatskiv.md) | Git workflow, вправа з конфліктом і [PR №3](https://github.com/Natl1x/vofknuht-schedule/pull/3) |
 | [№3](lab-reports/lab03-report-yatskiv.md) | Початкова версія Flask-сайту; звіт і скріншоти зберігають стан того етапу |
 | [№4](lab-reports/lab04-report-yatskiv.md) | SQLite, ролі, адміністрування розкладу й коментарі викладачів |
 | [№5](lab-reports/lab05-report-yatskiv.md) | Версійний JSON API, OpenAPI та колекція Postman |
