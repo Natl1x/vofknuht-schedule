@@ -44,3 +44,26 @@ def test_lesson_creation_requires_admin(api_client):
 
     assert response.status_code == 401  # Assert
     assert response.json["error"]["status"] == 401
+
+
+def test_health_checks_the_database(api_client):
+    # Arrange: the fixture has initialized the temporary database.
+    response = api_client.get("/health")  # Act
+
+    assert response.status_code == 200  # Assert
+    assert response.json == {"status": "healthy", "database": "connected"}
+
+
+def test_health_reports_unavailable_database(api_client, tmp_path, monkeypatch):
+    # Arrange: point the app at a database path whose parent does not exist.
+    with api_client.session_transaction() as session:
+        session["user_id"] = 1
+    monkeypatch.setitem(
+        api_client.application.config,
+        "DATABASE",
+        str(tmp_path / "missing" / "schedule.db"),
+    )
+    response = api_client.get("/health")  # Act
+
+    assert response.status_code == 503  # Assert
+    assert response.json["status"] == "unhealthy"

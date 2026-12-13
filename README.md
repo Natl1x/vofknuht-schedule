@@ -14,6 +14,7 @@ Flask-застосунок для перегляду та формування �
 | [№5](lab-reports/lab05-report-yatskiv.md) | Версійний JSON API, OpenAPI та колекція Postman |
 | [№6](lab-reports/lab06-report-yatskiv.md) | Сторінка відгуків із `fetch()`, валідацією та обробкою помилок |
 | [№7](lab-reports/lab07-report-yatskiv.md) | Модульні та інтеграційні тести pytest, [сценарії й покриття](TESTING.md) |
+| [№8](lab-reports/lab08-report-yatskiv.md) | Docker, Compose, SQLite volume, Nginx і резервні копії |
 
 ## Лабораторна робота №2 — Git workflow
 
@@ -140,3 +141,65 @@ npx --yes newman run docs/postman_collection.json
 розбір назв дисциплін, екранування iCalendar і API на окремій тимчасовій
 SQLite-базі. Команди для вимірювання покриття й перелік сценаріїв — у
 [TESTING.md](TESTING.md).
+
+## Контейнери — лабораторна робота №8
+
+Потрібні Docker Engine і Docker Compose. Підготуйте конфігурацію й запустіть
+застосунок:
+
+```bash
+cp .env.example .env
+python -c "import secrets; print(secrets.token_hex(32))"
+# Вставте згенерований ключ у SECRET_KEY файлу .env.
+docker compose up -d --build
+docker compose ps
+```
+
+Сайт доступний на `http://localhost:8080` або на `http://IP-КОМП’ЮТЕРА:8080`
+в локальній мережі. Порт змінюється через `HTTP_PORT` у `.env`. Перший запуск
+створює демонстраційну SQLite-базу в named volume `schedule_data`; фото імпорту
+зберігаються в тому самому volume. Вони зберігаються після `docker compose down`.
+Команда `docker compose down -v` видаляє volume разом із даними.
+
+```bash
+docker compose logs -f web
+docker compose exec web python scripts/backup_db.py
+docker compose --profile backup up -d --build
+```
+
+Перша команда показує логи, друга створює узгоджену копію SQLite у volume
+`schedule_backups`, третя вмикає щоденне копіювання. Скрипт залишає кількість
+останніх копій, задану `BACKUP_KEEP`. Для розробки з автоперезапуском Flask
+використовуйте `docker compose -f compose.dev.yaml up --build`; цей режим
+відкриває порт лише на `127.0.0.1` і має окремий volume.
+
+Архітектура робочої конфігурації:
+
+```mermaid
+flowchart LR
+    Browser[Браузер :8080] --> Nginx[Nginx]
+    Nginx --> Web[Gunicorn + Flask :5000]
+    Web --> Data[(schedule_data: SQLite і фото)]
+    Backup[Резервне копіювання] --> Data
+    Backup --> Copies[(schedule_backups)]
+```
+
+Контейнер `web` працює без root; Nginx запускається після успішної відповіді
+`/health`, який перевіряє доступ до таблиці SQLite. Логи мають ротацію. Для
+OCR фото в образ встановлено Tesseract з українськими мовними даними. Для
+розгортання поза навчальним середовищем змініть демонстраційні паролі та
+встановіть власний `SECRET_KEY`.
+
+Відновлення копії потребує зупинки сервісів, що працюють із базою:
+
+```bash
+docker compose --profile backup stop nginx web backup
+docker compose run --rm --no-deps web ls /backups
+docker compose run --rm --no-deps web python scripts/restore_db.py /backups/НАЗВА-КОПІЇ.sqlite
+docker compose up -d
+```
+
+Якщо сервіс не стартує, перевірте `docker compose logs web`, значення
+`SECRET_KEY` у `.env`, права доступу до volume і зайнятість `HTTP_PORT`.
+Якщо порт зайнятий, задайте інший у `.env` та повторіть `docker compose up -d`.
+Деталі й межі перевірки — у [звіті №8](lab-reports/lab08-report-yatskiv.md).

@@ -1,0 +1,17 @@
+services:
+  web:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_PATH: /app/data/schedule.db
+      UPLOAD_FOLDER: /app/data/uploads
+      FLASK_DEBUG: "1"
+    ports:
+      - "127.0.0.1:${DEV_PORT:-5000}:5000"
+    volumes:
+      - .:/app
+      - schedule_dev_data:/app/data
+    command: ["python", "main.py"]
+
+volumes:
+  schedule_dev_data:

@@ -1,5 +1,6 @@
 """Вебзастосунок для перегляду та адміністрування розкладу ВоФК НУХТ."""
 
+import os
 import sqlite3
 import subprocess
 from datetime import UTC, date, datetime, time, timedelta
@@ -29,9 +30,13 @@ from models import get_db, init_app
 
 app = Flask(__name__)
 app.config.update(
-    SECRET_KEY="change-this-demo-secret-before-production",
-    DATABASE=str(Path(app.root_path) / "instance" / "schedule.db"),
-    UPLOAD_FOLDER=str(Path(app.root_path) / "instance" / "uploads"),
+    SECRET_KEY=os.environ.get("SECRET_KEY", "change-this-demo-secret-before-production"),
+    DATABASE=os.environ.get(
+        "DATABASE_PATH", str(Path(app.root_path) / "instance" / "schedule.db")
+    ),
+    UPLOAD_FOLDER=os.environ.get(
+        "UPLOAD_FOLDER", str(Path(app.root_path) / "instance" / "uploads")
+    ),
     MAX_CONTENT_LENGTH=8 * 1024 * 1024,
 )
 app.register_blueprint(api)
@@ -44,6 +49,9 @@ NAVIGATION = (("schedule", "Розклад"), ("feedback", "Відгуки"))
 
 @app.before_request
 def load_logged_in_user():
+    if request.endpoint == "health":
+        g.user = None
+        return
     user_id = session.get("user_id")
     g.user = (
         get_db().execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -148,18 +156,12 @@ def ical_escape(value):
 
 def recognize_schedule_photo(image_path):
     """Повертає текст із фото через локальний Tesseract, якщо він доступний."""
-    trained_data_dir = Path(app.root_path) / "instance" / "tessdata"
-    command = [
-        "tesseract",
-        str(image_path),
-        "stdout",
-        "--tessdata-dir",
-        str(trained_data_dir),
-        "-l",
-        "ukr",
-        "--psm",
-        "6",
-    ]
+    default_tessdata_dir = Path(app.root_path) / "instance" / "tessdata"
+    trained_data_dir = Path(os.environ.get("TESSDATA_DIR", str(default_tessdata_dir)))
+    command = ["tesseract", str(image_path), "stdout"]
+    if trained_data_dir.is_dir():
+        command.extend(("--tessdata-dir", str(trained_data_dir)))
+    command.extend(("-l", "ukr", "--psm", "6"))
     try:
         result = subprocess.run(
             command, check=True, capture_output=True, text=True, timeout=45
@@ -662,5 +664,19 @@ def openapi_spec():
     )
 
 
+@app.get("/health")
+def health():
+    """Confirm that both Flask and the initialized SQLite database are usable."""
+    try:
+        get_db().execute("SELECT COUNT(*) FROM groups").fetchone()
+    except sqlite3.Error:
+        return {"status": "unhealthy", "database": "unavailable"}, 503
+    return {"status": "healthy", "database": "connected"}
+
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(
+        host=os.environ.get("HOST", "0.0.0.0"),
+        port=int(os.environ.get("PORT", "5000")),
+        debug=os.environ.get("FLASK_DEBUG") == "1",
+    )

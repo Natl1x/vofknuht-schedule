@@ -34,7 +34,8 @@ Arrange → Act → Assert.
 
 Fixture `api_client` у `tests/conftest.py` створює для кожного тесту нову БД
 SQLite в `tmp_path`, викликає `init_db()` і надає тестовий клієнт Flask.
-Робоча `instance/schedule.db` не використовується для запитів цих тестів.
+Шлях до тимчасової БД задається також до імпорту `main.py`, який ініціалізує
+базу відразу. Робоча `instance/schedule.db` не використовується цими тестами.
 
 | Тест | Запит | Очікування |
 | --- | --- | --- |
@@ -42,6 +43,12 @@ SQLite в `tmp_path`, викликає `init_db()` і надає тестови�
 | `test_unknown_group_returns_json_404` | `GET /api/v1/groups/999/lessons` | `404` і JSON-помилка |
 | `test_feedback_creation_and_invalid_payload` | `POST /api/v2/feedback`, `GET /api/v2/feedback` | `201` для коректного відгуку, `400` для порожнього повідомлення, у списку лише один запис без email |
 | `test_lesson_creation_requires_admin` | `POST /api/v1/lessons` без входу | `401` і JSON-помилка |
+| `test_health_checks_the_database` | `GET /health` зі справною БД | `200` і стан `healthy` |
+| `test_health_reports_unavailable_database` | `GET /health` без доступної БД | `503` і стан `unhealthy` |
+
+У `tests/test_backup.py` є ще три інтеграційні сценарії: копіювання та
+відновлення SQLite зі збереженням запису, відмова створювати копію неіснуючої
+бази й ротація старих копій. Вони використовують лише тимчасові файли.
 
 Наявні тести `unittest` додатково перевіряють ролі, CRUD, конфлікти розкладу,
 коментарі викладачів і міграцію старих даних.
@@ -49,9 +56,9 @@ SQLite в `tmp_path`, викликає `init_db()` і надає тестови�
 ## Результат
 
 Команда `uv run pytest -q --cov=api --cov=lesson_fields --cov=main --cov=models --cov-report=term`
-завершилася результатом **26 passed**, загальне покриття чотирьох модулів —
-**83%** (`api.py` — 84%, `lesson_fields.py` — 100%, `main.py` — 78%,
-`models.py` — 99%). Покриття показує виконані рядки, а не доводить відсутність
+завершилася результатом **31 passed**, загальне покриття чотирьох модулів —
+**84%** (`api.py` — 84%, `lesson_fields.py` — 100%, `main.py` — 79%,
+`models.py` — 97%). Покриття показує виконані рядки, а не доводить відсутність
 помилок.
 
 ![Фактичний вивід pytest і звіт покриття](lab-reports/screenshots/lab07-pytest-coverage.png)

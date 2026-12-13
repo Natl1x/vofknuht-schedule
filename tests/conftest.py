@@ -1,6 +1,16 @@
 """Shared pytest fixtures for API integration tests."""
 
+import atexit
+import os
+import tempfile
+
 import pytest
+
+# main initializes its database while being imported. Redirect that first
+# initialization as well as all per-test requests away from the working DB.
+_import_db_dir = tempfile.TemporaryDirectory(prefix="schedule-pytest-import-")
+atexit.register(_import_db_dir.cleanup)
+os.environ["DATABASE_PATH"] = os.path.join(_import_db_dir.name, "import.db")
 
 from main import app as flask_app
 from models import init_db
