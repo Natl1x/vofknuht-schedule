@@ -15,7 +15,7 @@
         </h1>
         <p class="lead">
             {% if schedule_days %}
-                Тиждень {{ schedule_days[0]['date'].strftime("%d.%m") }}–{{ schedule_days[-1]['date'].strftime("%d.%m.%Y") }}. Оберіть день, щоб перейти до його занять.
+                Тиждень {{ week_start.strftime("%d.%m") }}–{{ week_end.strftime("%d.%m.%Y") }}. Знайдіть потрібну пару за предметом, викладачем чи аудиторією.
             {% else %}
                 Оберіть свою групу, щоб побачити заняття, аудиторії та коментарі викладачів.
             {% endif %}
@@ -38,13 +38,34 @@
             </noscript>
         </form>
         {% if selected_group %}
-            <a class="calendar-link"
-               href="{{ url_for('calendar_export', group_id=selected_group) }}">Завантажити календар (.ics) <span aria-hidden="true">↓</span></a>
+            <div class="schedule-actions">
+                <a class="calendar-link" href="{{ url_for('calendar_export', group_id=selected_group) }}">Календар .ics</a>
+                <a class="calendar-link" href="{{ url_for('csv_export', group_id=selected_group) }}">Таблиця .csv</a>
+                <button class="secondary-button print-button" type="button" onclick="window.print()">Друк</button>
+            </div>
         {% else %}
             <p class="toolbar-hint">Оберіть групу — розклад відкриється автоматично</p>
         {% endif %}
     </div>
     {% if selected_group %}
+        <form class="schedule-filters" method="get" role="search">
+            <input type="hidden" name="group" value="{{ selected_group }}">
+            <label for="schedule-search">Знайти пару
+                <input id="schedule-search" name="q" type="search" maxlength="80" value="{{ search }}" placeholder="Предмет, викладач або аудиторія">
+            </label>
+            <label for="schedule-day">День тижня
+                <select id="schedule-day" name="day">
+                    <option value="">Усі дні</option>
+                    {% for number, name in days.items() %}
+                        <option value="{{ number }}" {% if selected_day == number %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <button class="button" type="submit">Застосувати</button>
+            {% if search or selected_day %}
+                <a class="filter-reset" href="{{ url_for('schedule', group=selected_group) }}">Скинути</a>
+            {% endif %}
+        </form>
         <nav class="week-nav" aria-label="Перейти до дня тижня">
             {% for day in schedule_days %}
                 <a href="#day-{{ loop.index }}"
@@ -90,7 +111,7 @@
                                 </div>
                             </article>
                         {% else %}
-                            <p class="day-empty">Занять немає.</p>
+                            <p class="day-empty">{{ 'За вибраними умовами занять немає.' if search else 'Занять немає.' }}</p>
                         {% endfor %}
                     </div>
                 </article>

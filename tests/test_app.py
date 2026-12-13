@@ -19,6 +19,7 @@ class ScheduleAppTests(unittest.TestCase):
             DATABASE=database_path,
             UPLOAD_FOLDER=self.upload_folder,
             SECRET_KEY="test-secret",
+            CSRF_PROTECTION=False,
         )
         with app.app_context():
             init_db()

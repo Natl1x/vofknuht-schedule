@@ -3,24 +3,31 @@
 {% block content %}
     <section class="page-heading admin-heading">
         <p class="eyebrow">Адмінпанель / розклад</p>
-        <h1>{{ 'Редагування пари' if entry else 'Формування розкладу' }}</h1>
+        <h1>{{ 'Редагування пари' if entry else ('Копіювання пари' if is_copy else 'Формування розкладу') }}</h1>
         <p class="lead">Заповніть дані заняття. Система автоматично попередить про конфлікт.</p>
     </section>
     {% include "_admin_nav.html" %}
     <div class="schedule-workspace">
         <form class="panel schedule-form" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="panel-heading">
                 <h2>{{ 'Змінити заняття' if entry else 'Нова пара' }}</h2>
-                <p>Дисципліна, тип заняття та підгрупа обираються окремо.</p>
+                <p>{{ 'Оберіть інший день або номер пари для копії.' if is_copy else 'Дисципліна, тип заняття та підгрупа обираються окремо.' }}</p>
             </div>
             <div class="form-grid">
-                {% set selected_lesson_type = request.form.get('lesson_type') if request.method == 'POST' else (entry['lesson_type'] if entry else '') %}
-                {% set selected_subgroup = request.form.get('subgroup') if request.method == 'POST' else (entry['subgroup'] if entry else '') %}
+                {% set selected_group = (request.form.get('group_id')|int) if request.method == 'POST' else (form_entry['group_id'] if form_entry else none) %}
+                {% set selected_subject = (request.form.get('subject_id')|int) if request.method == 'POST' else (form_entry['subject_id'] if form_entry else none) %}
+                {% set selected_teacher = (request.form.get('teacher_id')|int) if request.method == 'POST' else (form_entry['teacher_id'] if form_entry else none) %}
+                {% set selected_classroom = (request.form.get('classroom_id')|int) if request.method == 'POST' else (form_entry['classroom_id'] if form_entry else none) %}
+                {% set selected_weekday = (request.form.get('day_of_week')|int) if request.method == 'POST' else (form_entry['day_of_week'] if form_entry else none) %}
+                {% set selected_pair = (request.form.get('pair_number')|int) if request.method == 'POST' else (form_entry['pair_number'] if form_entry else none) %}
+                {% set selected_lesson_type = request.form.get('lesson_type') if request.method == 'POST' else (form_entry['lesson_type'] if form_entry else '') %}
+                {% set selected_subgroup = request.form.get('subgroup') if request.method == 'POST' else (form_entry['subgroup'] if form_entry else '') %}
                 <label>
                     Група<select name="group_id">
                     {% for row in groups %}
                         <option value="{{ row['id'] }}"
-                                {% if entry and entry['group_id'] == row['id'] %} selected {% endif %}>{{ row['name'] }}</option>
+                                {% if selected_group == row['id'] %} selected {% endif %}>{{ row['name'] }}</option>
                     {% endfor %}
                     </select>
                 </label>
@@ -28,7 +35,7 @@
                     Предмет<select name="subject_id">
                     {% for row in subjects %}
                         <option value="{{ row['id'] }}"
-                                {% if entry and entry['subject_id'] == row['id'] %} selected {% endif %}>{{ row['name'] }}</option>
+                                {% if selected_subject == row['id'] %} selected {% endif %}>{{ row['name'] }}</option>
                     {% endfor %}
                     </select>
                 </label>
@@ -52,7 +59,7 @@
                     Викладач<select name="teacher_id">
                     {% for row in teachers %}
                         <option value="{{ row['id'] }}"
-                                {% if entry and entry['teacher_id'] == row['id'] %} selected {% endif %}>{{ row['full_name'] }}</option>
+                                {% if selected_teacher == row['id'] %} selected {% endif %}>{{ row['full_name'] }}</option>
                     {% endfor %}
                     </select>
                 </label>
@@ -60,7 +67,7 @@
                     Аудиторія<select name="classroom_id">
                     {% for row in classrooms %}
                         <option value="{{ row['id'] }}"
-                                {% if entry and entry['classroom_id'] == row['id'] %} selected {% endif %}>{{ row['name'] }}</option>
+                                {% if selected_classroom == row['id'] %} selected {% endif %}>{{ row['name'] }}</option>
                     {% endfor %}
                     </select>
                 </label>
@@ -68,7 +75,7 @@
                     День<select name="day_of_week">
                     {% for key, name in days.items() %}
                         <option value="{{ key }}"
-                                {% if entry and entry['day_of_week'] == key %} selected {% endif %}>{{ name }}</option>
+                                {% if selected_weekday == key %} selected {% endif %}>{{ name }}</option>
                     {% endfor %}
                     </select>
                 </label>
@@ -76,7 +83,7 @@
                     Номер пари<select name="pair_number">
                     {% for number in range(1, 7) %}
                         <option value="{{ number }}"
-                                {% if entry and entry['pair_number'] == number %} selected {% endif %}>{{ number }} пара</option>
+                                {% if selected_pair == number %} selected {% endif %}>{{ number }} пара</option>
                     {% endfor %}
                     </select>
                 </label>
@@ -84,12 +91,12 @@
             <label class="toggle">
                 <input type="checkbox"
                        name="is_published"
-                       {% if not entry or entry['is_published'] %} checked {% endif %}>
+                       {% if (request.form.get('is_published') if request.method == 'POST' else (form_entry['is_published'] if form_entry else true)) %} checked {% endif %}>
                 <span></span>Опублікувати для студентів
             </label>
             <div class="form-actions">
                 <button class="button" type="submit">{{ 'Зберегти зміни' if entry else 'Створити пару' }}</button>
-                {% if entry %}
+                {% if entry or is_copy %}
                     <a class="secondary-button" href="{{ url_for('admin_schedule') }}">Скасувати</a>
                 {% endif %}
             </div>
@@ -99,6 +106,19 @@
                 <h2>Створені заняття</h2>
                 <p>{{ entries|length }} у розкладі</p>
             </div>
+            <form class="publication-form" method="post" action="{{ url_for('set_group_publication') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label for="publication-group">Публікація групи
+                    <select id="publication-group" name="group_id" required>
+                        <option value="">Оберіть групу</option>
+                        {% for group in groups %}
+                            <option value="{{ group['id'] }}">{{ group['name'] }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <button class="secondary-button" type="submit" name="action" value="publish">Опублікувати всі</button>
+                <button class="secondary-button" type="submit" name="action" value="hide">Сховати всі</button>
+            </form>
             <div class="timetable">
                 {% for item in entries %}
                     <article class="timetable-row">
@@ -117,8 +137,10 @@
                         <span class="status {{ 'published' if item['is_published'] else 'draft' }}">{{ 'Опубліковано' if item['is_published'] else 'Чернетка' }}</span>
                         <div class="row-actions">
                             <a href="{{ url_for('admin_schedule', entry_id=item['id']) }}">Змінити</a>
+                            <a href="{{ url_for('admin_schedule', copy=item['id']) }}">Копіювати</a>
                             <form action="{{ url_for('delete_schedule', entry_id=item['id']) }}"
                                   method="post">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                 <button class="text-button danger" type="submit">Видалити</button>
                             </form>
                         </div>

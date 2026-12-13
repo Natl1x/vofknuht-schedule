@@ -11,6 +11,7 @@
               class="card form-card"
               method="post"
               data-api-url="{{ url_for('api.list_feedback', version='v2') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="panel-heading">
                 <h2>Написати відгук</h2>
                 <p>Ваш email бачить лише адміністратор.</p>

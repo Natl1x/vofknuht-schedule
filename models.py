@@ -79,6 +79,16 @@ def migrate_lesson_fields(db):
 def _seed_data(db):
     if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
         return
+    if not current_app.config["SEED_DEMO_DATA"]:
+        db.execute(
+            "INSERT INTO users (full_name, email, password_hash, role) VALUES (?, ?, ?, 'admin')",
+            (
+                "Адміністратор розкладу",
+                current_app.config["INITIAL_ADMIN_EMAIL"],
+                generate_password_hash(current_app.config["INITIAL_ADMIN_PASSWORD"]),
+            ),
+        )
+        return
     db.execute(
         "INSERT INTO users (full_name, email, password_hash, role) VALUES (?, ?, ?, ?)",
         (

@@ -16,6 +16,7 @@
                 <form class="form-card"
                       action="{{ url_for('save_comment', lesson_id=lesson['id']) }}"
                       method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <label for="comment-{{ lesson['id'] }}">Коментар для студентів</label>
                     <textarea id="comment-{{ lesson['id'] }}"
                               name="body"
@@ -26,6 +27,7 @@
                 {% if lesson["comment"] %}
                     <form action="{{ url_for('delete_comment', lesson_id=lesson['id']) }}"
                           method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                         <button class="text-button danger" type="submit">Видалити коментар</button>
                     </form>
                 {% endif %}

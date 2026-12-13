@@ -9,6 +9,7 @@
     {% include "_admin_nav.html" %}
     <div class="admin-layout">
         <form class="panel form-card" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="panel-heading">
                 <h2>Додати запис</h2>
                 <p>
@@ -52,6 +53,7 @@
                         </div>
                         <form action="{{ url_for('delete_catalog', kind=kind, row_id=row['id']) }}"
                               method="post">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <button class="icon-button danger" type="submit">Видалити</button>
                         </form>
                     </article>

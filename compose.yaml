@@ -7,13 +7,17 @@ x-logging: &default-logging
 services:
   web:
     build: .
-    image: vofknuht-schedule:lab08
+    image: vofknuht-schedule:lab09
     env_file: .env
     environment:
       DATABASE_PATH: /app/data/schedule.db
       UPLOAD_FOLDER: /app/data/uploads
       BACKUP_DIR: /backups
       FLASK_DEBUG: "0"
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-1}
+      INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-0}
     expose:
       - "5000"
     volumes:
@@ -47,7 +51,7 @@ services:
     logging: *default-logging
 
   backup:
-    image: vofknuht-schedule:lab08
+    image: vofknuht-schedule:lab09
     profiles: ["backup"]
     env_file: .env
     environment:

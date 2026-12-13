@@ -24,6 +24,7 @@
                 </div>
                 <form action="{{ url_for('delete_feedback', feedback_id=item['id']) }}"
                       method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <button class="icon-button danger" type="submit">Видалити</button>
                 </form>
             </article>

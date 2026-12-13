@@ -22,6 +22,7 @@ def api_client(tmp_path, monkeypatch):
     monkeypatch.setitem(flask_app.config, "TESTING", True)
     monkeypatch.setitem(flask_app.config, "DATABASE", str(tmp_path / "schedule.db"))
     monkeypatch.setitem(flask_app.config, "SECRET_KEY", "lab07-test-secret")
+    monkeypatch.setitem(flask_app.config, "CSRF_PROTECTION", False)
     with flask_app.app_context():
         init_db()
     with flask_app.test_client() as client:

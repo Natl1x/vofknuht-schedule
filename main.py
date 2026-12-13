@@ -1,11 +1,16 @@
 """Вебзастосунок для перегляду та адміністрування розкладу ВоФК НУХТ."""
 
+import csv
+import hmac
 import os
+import secrets
 import sqlite3
 import subprocess
 from datetime import UTC, date, datetime, time, timedelta
 from functools import wraps
+from io import StringIO
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from uuid import uuid4
 
 from flask import (
@@ -29,6 +34,16 @@ from lesson_fields import LESSON_TYPES, SUBGROUPS, split_subject_name
 from models import get_db, init_app
 
 app = Flask(__name__)
+production_mode = os.environ.get("SEED_DEMO_DATA", "1") == "0"
+if production_mode and (
+    len(os.environ.get("SECRET_KEY", "")) < 32
+    or "@" not in os.environ.get("INITIAL_ADMIN_EMAIL", "")
+    or len(os.environ.get("INITIAL_ADMIN_PASSWORD", "")) < 12
+):
+    raise RuntimeError(
+        "Production requires SECRET_KEY (32+ chars), INITIAL_ADMIN_EMAIL "
+        "and INITIAL_ADMIN_PASSWORD (12+ chars)"
+    )
 app.config.update(
     SECRET_KEY=os.environ.get("SECRET_KEY", "change-this-demo-secret-before-production"),
     DATABASE=os.environ.get(
@@ -38,6 +53,13 @@ app.config.update(
         "UPLOAD_FOLDER", str(Path(app.root_path) / "instance" / "uploads")
     ),
     MAX_CONTENT_LENGTH=8 * 1024 * 1024,
+    SEED_DEMO_DATA=not production_mode,
+    INITIAL_ADMIN_EMAIL=os.environ.get("INITIAL_ADMIN_EMAIL", ""),
+    INITIAL_ADMIN_PASSWORD=os.environ.get("INITIAL_ADMIN_PASSWORD", ""),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "0") == "1",
+    CSRF_PROTECTION=True,
 )
 app.register_blueprint(api)
 init_app(app)
@@ -49,6 +71,19 @@ NAVIGATION = (("schedule", "Розклад"), ("feedback", "Відгуки"))
 
 @app.before_request
 def load_logged_in_user():
+    if (
+        app.config["CSRF_PROTECTION"]
+        and request.method == "POST"
+        and not request.path.startswith("/api/")
+    ):
+        # API clients send JSON; browser forms carry a per-session CSRF token.
+        supplied = request.form.get("csrf_token", "")
+        expected = session.get("csrf_token", "")
+        if not expected or not hmac.compare_digest(supplied, expected):
+            abort(
+                400,
+                description="Недійсний токен форми. Оновіть сторінку й повторіть дію.",
+            )
     if request.endpoint == "health":
         g.user = None
         return
@@ -62,11 +97,14 @@ def load_logged_in_user():
 
 @app.context_processor
 def shared_context():
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_urlsafe(32)
     return {
         "navigation": NAVIGATION,
         "days": DAYS,
         "lesson_types": LESSON_TYPES,
         "subgroups": SUBGROUPS,
+        "csrf_token": session["csrf_token"],
     }
 
 
@@ -84,6 +122,22 @@ def role_required(role):
         return wrapped
 
     return decorator
+
+
+def safe_next_path(value):
+    """Accept only a local path for the post-login redirect."""
+    decoded = unquote(value or "")
+    parsed = urlsplit(value or "")
+    if (
+        not decoded.startswith("/")
+        or decoded.startswith("//")
+        or "\\" in decoded
+        or any(character in decoded for character in "\r\n")
+        or parsed.scheme
+        or parsed.netloc
+    ):
+        return None
+    return value
 
 
 def schedule_query(where="", params=()):
@@ -114,15 +168,33 @@ def home():
 def schedule():
     groups = get_db().execute("SELECT * FROM groups ORDER BY name").fetchall()
     group_id = request.args.get("group", type=int)
+    if group_id and not any(group["id"] == group_id for group in groups):
+        group_id = None
+    search = request.args.get("q", "").strip()[:80]
+    selected_day = request.args.get("day", type=int)
+    if selected_day not in DAYS:
+        selected_day = None
     where, params = "WHERE e.is_published = 1 AND 1 = 0", []
     if group_id:
         where = "WHERE e.is_published = 1 AND e.group_id = ?"
         params.append(group_id)
     entries = schedule_query(where, params)
+    if search:
+        needle = search.casefold()
+        entries = [
+            entry
+            for entry in entries
+            if any(
+                needle in str(entry[key] or "").casefold()
+                for key in ("subject_name", "teacher_name", "classroom_name", "comment")
+            )
+        ]
     week_start = date.today() - timedelta(days=date.today().weekday())
     schedule_days = []
     if group_id:
         for day_number, day_name in DAYS.items():
+            if selected_day and day_number != selected_day:
+                continue
             day_entries = [
                 entry for entry in entries if entry["day_of_week"] == day_number
             ]
@@ -139,6 +211,10 @@ def schedule():
         schedule_days=schedule_days,
         groups=groups,
         selected_group=group_id,
+        selected_day=selected_day,
+        search=search,
+        week_start=week_start,
+        week_end=week_start + timedelta(days=4),
         today=date.today(),
     )
 
@@ -152,6 +228,12 @@ def ical_escape(value):
         .replace(",", "\\,")
         .replace("\n", "\\n")
     )
+
+
+def csv_safe(value):
+    """Prevent spreadsheet software from interpreting exported text as a formula."""
+    text = str(value or "")
+    return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) else text
 
 
 def recognize_schedule_photo(image_path):
@@ -235,14 +317,63 @@ def calendar_export(group_id):
     )
 
 
+@app.get("/schedule/<int:group_id>/export.csv")
+def csv_export(group_id):
+    """Download the published weekly timetable as a UTF-8 CSV file."""
+    group = get_db().execute(
+        "SELECT name FROM groups WHERE id = ?", (group_id,)
+    ).fetchone()
+    if group is None:
+        abort(404)
+    entries = schedule_query("WHERE e.is_published = 1 AND e.group_id = ?", (group_id,))
+    monday = date.today() - timedelta(days=date.today().weekday())
+    output = StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        (
+            "Дата", "День", "Пара", "Час", "Предмет", "Тип",
+            "Підгрупа", "Викладач", "Аудиторія", "Коментар",
+        )
+    )
+    for entry in entries:
+        writer.writerow(
+            (
+                (monday + timedelta(days=entry["day_of_week"] - 1)).isoformat(),
+                DAYS[entry["day_of_week"]],
+                entry["pair_number"],
+                f"{entry['starts_at']}–{entry['ends_at']}",
+                csv_safe(entry["subject_name"]),
+                LESSON_TYPES[entry["lesson_type"]],
+                SUBGROUPS[entry["subgroup"]],
+                csv_safe(entry["teacher_name"]),
+                csv_safe(entry["classroom_name"]),
+                csv_safe(entry["comment"]),
+            )
+        )
+    return Response(
+        "\ufeff" + output.getvalue(),
+        mimetype="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="schedule-{group_id}.csv"'
+        },
+    )
+
+
 @app.route("/feedback", methods=("GET", "POST"))
 def feedback():
     if request.method == "POST":
         name, email, message = (
             request.form.get(key, "").strip() for key in ("name", "email", "message")
         )
-        if not name or not email or not message:
-            flash("Заповніть усі поля відгуку.", "error")
+        if (
+            len(name) < 2
+            or len(name) > 100
+            or "@" not in email
+            or len(email) > 254
+            or not message
+            or len(message) > 5000
+        ):
+            flash("Перевірте ім’я, email і довжину повідомлення.", "error")
         else:
             db = get_db()
             db.execute(
@@ -277,7 +408,7 @@ def login():
             session.clear()
             session["user_id"] = user["id"]
             return redirect(
-                request.args.get("next")
+                safe_next_path(request.args.get("next"))
                 or (
                     url_for("admin")
                     if user["role"] == "admin"
@@ -482,6 +613,14 @@ def admin_schedule(entry_id=None):
     )
     if entry_id and entry is None:
         abort(404)
+    copy_id = request.args.get("copy", type=int) if entry_id is None else None
+    copied_entry = (
+        db.execute("SELECT * FROM schedule_entries WHERE id = ?", (copy_id,)).fetchone()
+        if copy_id
+        else None
+    )
+    if copy_id and copied_entry is None:
+        abort(404)
     if request.method == "POST":
         values = tuple(
             request.form.get(key, type=int)
@@ -541,8 +680,38 @@ def admin_schedule(entry_id=None):
         "classrooms": db.execute("SELECT * FROM classrooms ORDER BY name").fetchall(),
     }
     return render_template(
-        "admin_schedule.html", entries=schedule_query(), entry=entry, **data
+        "admin_schedule.html",
+        entries=schedule_query(),
+        entry=entry,
+        form_entry=entry or copied_entry,
+        is_copy=copied_entry is not None,
+        **data,
     )
+
+
+@app.post("/admin/schedule/publication")
+@role_required("admin")
+def set_group_publication():
+    """Publish or hide every lesson belonging to one selected group."""
+    group_id = request.form.get("group_id", type=int)
+    action = request.form.get("action")
+    if action not in {"publish", "hide"} or not group_id:
+        flash("Оберіть групу та дію для публікації.", "error")
+        return redirect(url_for("admin_schedule"))
+    db = get_db()
+    group = db.execute("SELECT name FROM groups WHERE id = ?", (group_id,)).fetchone()
+    if group is None:
+        flash("Групу не знайдено.", "error")
+        return redirect(url_for("admin_schedule"))
+    published = int(action == "publish")
+    changed = db.execute(
+        "UPDATE schedule_entries SET is_published = ? WHERE group_id = ? AND is_published != ?",
+        (published, group_id, published),
+    ).rowcount
+    db.commit()
+    verb = "опубліковано" if published else "приховано"
+    flash(f"Для групи {group['name']} {verb} пар: {changed}.", "success")
+    return redirect(url_for("admin_schedule"))
 
 
 @app.post("/admin/schedule/<int:entry_id>/delete")

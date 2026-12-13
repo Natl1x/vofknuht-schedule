@@ -36,6 +36,7 @@
                     {% if g.user %}
                         <a href="{{ url_for('admin' if g.user['role'] == 'admin' else 'teacher_dashboard') }}">Кабінет</a>
                         <form class="logout-form" action="{{ url_for('logout') }}" method="post">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <button class="nav-button" type="submit">Вийти</button>
                         </form>
                     {% else %}
