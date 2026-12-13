@@ -13,6 +13,7 @@ Flask-застосунок для перегляду та формування �
 | [№4](lab-reports/lab04-report-yatskiv.md) | SQLite, ролі, адміністрування розкладу й коментарі викладачів |
 | [№5](lab-reports/lab05-report-yatskiv.md) | Версійний JSON API, OpenAPI та колекція Postman |
 | [№6](lab-reports/lab06-report-yatskiv.md) | Сторінка відгуків із `fetch()`, валідацією та обробкою помилок |
+| [№7](lab-reports/lab07-report-yatskiv.md) | Модульні та інтеграційні тести pytest, [сценарії й покриття](TESTING.md) |
 
 ## Лабораторна робота №2 — Git workflow
 
@@ -132,3 +133,10 @@ npx --yes newman run docs/postman_collection.json
 повертається лише адміністратору. Сторінка й API працюють на одному сервері,
 тому CORS не потрібен. Скріншоти й результати браузерної перевірки — у
 `lab-reports/lab06-report-yatskiv.md`.
+
+## Автоматизовані тести — лабораторна робота №7
+
+Після `uv sync --dev` запустіть `uv run pytest -v`. Нові тести перевіряють
+розбір назв дисциплін, екранування iCalendar і API на окремій тимчасовій
+SQLite-базі. Команди для вимірювання покриття й перелік сценаріїв — у
+[TESTING.md](TESTING.md).
