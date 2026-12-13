@@ -8,6 +8,10 @@ Flask-застосунок для перегляду та формування �
 JavaScript, Tesseract, Gunicorn, Nginx і Docker Compose. Ліцензію для
 повторного використання коду наразі не визначено.
 
+**Публічний сайт:** [natl1x.pythonanywhere.com](https://natl1x.pythonanywhere.com/).
+На PythonAnywhere використовується Flask/WSGI; Docker Compose залишається
+альтернативним способом запуску на власному сервері.
+
 ## Лабораторні роботи цього репозиторію
 
 | Робота | Результат |

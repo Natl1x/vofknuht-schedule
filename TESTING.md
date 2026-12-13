@@ -7,7 +7,7 @@
 ```bash
 uv sync --dev
 uv run pytest -v
-uv run pytest -q --cov=api --cov=lesson_fields --cov=main --cov=models --cov-report=term
+uv run pytest -q --cov=api --cov=lesson_fields --cov=main --cov=models --cov=schedule_dates --cov-report=term
 ```
 
 Після активації `.venv` достатньо команди `pytest`. Налаштування пошуку тестів
@@ -70,7 +70,11 @@ SQLite в `tmp_path`, викликає `init_db()` і надає тестови�
 зовнішнього перенаправлення після входу, HTML-валідацію відгуків, CSRF-токен
 і production-запуск без демонстраційних акаунтів.
 
-На фінальному стані `uv run pytest -q` завершився результатом **48 passed**.
-Покриття модулів `api.py`, `lesson_fields.py`, `main.py`, `models.py` разом —
+На фінальному стані `uv run pytest -q` завершився результатом **53 passed**.
+Покриття модулів `api.py`, `lesson_fields.py`, `main.py`, `models.py`,
+`schedule_dates.py` разом —
 **84%**. Попередній скріншот вище зберігає стан лабораторної №7; поточний
 результат наведений тут.
+
+На PythonAnywhere перевірено `/health`, перелік груп, сторінку розкладу,
+статичні файли, CSV, iCalendar, а також вхід адміністратора й викладача.

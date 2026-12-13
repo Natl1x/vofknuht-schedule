@@ -4,12 +4,27 @@ import csv
 import os
 import subprocess
 import sys
+from datetime import date
 from io import StringIO
 
 import pytest
 
 from main import csv_safe, safe_next_path
 from models import get_db
+from schedule_dates import visible_week_start
+
+
+@pytest.mark.parametrize(
+    ("today", "expected"),
+    (
+        (date(2026, 12, 11), date(2026, 12, 7)),
+        (date(2026, 12, 12), date(2026, 12, 14)),
+        (date(2026, 12, 13), date(2026, 12, 14)),
+        (date(2026, 12, 14), date(2026, 12, 14)),
+    ),
+)
+def test_visible_week_moves_forward_on_weekends(today, expected):
+    assert visible_week_start(today) == expected
 
 
 @pytest.mark.parametrize("source", ("=1+1", "+SUM(A1:A2)", "-7", "@name", "  =1"))
@@ -49,6 +64,12 @@ def test_csv_export_contains_only_published_lessons(api_client):
     assert len(rows) == 4  # header and three published lessons
     assert all("Основи програмування" not in row for row in rows)
     assert missing.status_code == 404
+
+
+def test_calendar_filename_is_ascii_for_wsgi_servers(api_client):
+    response = api_client.get("/schedule/1/calendar.ics")
+    assert response.status_code == 200
+    assert response.headers["Content-Disposition"] == 'attachment; filename="schedule-1.ics"'
 
 
 def test_admin_copies_lesson_and_changes_group_publication(api_client):

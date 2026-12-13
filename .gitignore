@@ -10,3 +10,4 @@ instance/*.db
 instance/uploads/
 instance/tessdata/
 instance/backups/
+instance/.pythonanywhere-*

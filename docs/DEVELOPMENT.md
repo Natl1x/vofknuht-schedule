@@ -15,13 +15,13 @@ uv run python main.py
 
 ## Організація коду
 
-Маршрути HTML і авторизація — `main.py`, JSON API — `api.py`, SQLite та міграція — `models.py`, схема — `schema.sql`. Серверні шаблони — `templates/`, клієнтські стилі й скрипти — `static/`. Нові поля БД додавайте як до `schema.sql`, так і до міграції `init_db()` для вже створеної бази. Перед зміною обов'язково зробіть резервну копію.
+Маршрути HTML і авторизація — `main.py`, JSON API — `api.py`, дати навчального тижня — `schedule_dates.py`, SQLite та міграція — `models.py`, схема — `schema.sql`. Серверні шаблони — `templates/`, клієнтські стилі й скрипти — `static/`. Нові поля БД додавайте як до `schema.sql`, так і до міграції `init_db()` для вже створеної бази. Перед зміною обов'язково зробіть резервну копію.
 
 ## Тести та API
 
 ```bash
 uv run pytest -q
-uv run pytest -q --cov=api --cov=lesson_fields --cov=main --cov=models --cov-report=term
+uv run pytest -q --cov=api --cov=lesson_fields --cov=main --cov=models --cov=schedule_dates --cov-report=term
 ```
 
 Тести використовують окремі тимчасові SQLite-бази. `docs/openapi.json` описує JSON API, `docs/postman_collection.json` містить готові запити. Приклад:

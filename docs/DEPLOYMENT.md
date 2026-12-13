@@ -1,6 +1,35 @@
-# Розгортання на сервері
+# Розгортання
 
-Потрібен сервер з Docker Engine і Docker Compose, постійним сховищем, доступом до HTTP/HTTPS та DNS-ім'ям для публічного сайту. Нижче описана підготовлена конфігурація; фактичний публічний запуск потребує сервера й домену.
+## PythonAnywhere — поточне публічне розгортання
+
+Сайт працює за адресою [https://natl1x.pythonanywhere.com/](https://natl1x.pythonanywhere.com/). Використано Python 3.13, Flask/WSGI, HTTPS і SQLite. Налаштування вебзастосунку в акаунті `natl1x`:
+
+| Параметр | Значення |
+| --- | --- |
+| Source directory | `/home/natl1x/vofknuht-schedule` |
+| WSGI-файл | `/var/www/natl1x_pythonanywhere_com_wsgi.py` |
+| Static mapping | `/static/` → `/home/natl1x/vofknuht-schedule/static/` |
+| Виробнича БД | `/home/natl1x/vofknuht-schedule/instance/schedule-live.db` |
+| Секретні налаштування | `instance/config.json` на PythonAnywhere; файл не додається до Git |
+
+WSGI-файл читає JSON-конфігурацію перед імпортом `main:app`. У ній задано секретний ключ, початкові облікові дані, `SEED_DEMO_DATA=0`, `SESSION_COOKIE_SECURE=1`, шлях до БД й часовий пояс `Europe/Kyiv`. Старі локальні паролі на сервер не перенесено. На сервері використовується Flask, доступний у системному Python 3.13 PythonAnywhere; окремий virtualenv наразі не налаштований.
+
+Після зміни коду завантажте змінені файли до source directory через Files або Bash-консоль PythonAnywhere та натисніть **Reload** на вкладці Web. Локальний Git-репозиторій не синхронізується із сервером автоматично. Після оновлення перевірте `/health`, сторінку групи, `/schedule/1/export.csv`, `/schedule/1/calendar.ics` і вхід адміністратора.
+
+Перед змінами БД зробіть узгоджену копію в Bash-консолі PythonAnywhere:
+
+```bash
+cd /home/natl1x/vofknuht-schedule
+DATABASE_PATH=/home/natl1x/vofknuht-schedule/instance/schedule-live.db \
+BACKUP_DIR=/home/natl1x/vofknuht-schedule/instance/backups \
+python3.13 scripts/backup_db.py
+```
+
+Початкова копія вже збережена в `instance/backups/schedule-initial.sqlite`. Просте копіювання відкритого SQLite-файлу може бути неузгодженим. PythonAnywhere показує для цього безкоштовного вебзастосунку дату продовження **13.01.2027**; перевіряйте її на вкладці Web і вчасно продовжуйте роботу сайту. Українську модель Tesseract завантажено, але OCR на публічному сервері окремо не перевірявся.
+
+## Docker Compose на власному сервері
+
+Для альтернативного розгортання потрібен сервер з Docker Engine і Docker Compose, постійним сховищем та доступом до HTTP/HTTPS.
 
 ## Підготовка
 

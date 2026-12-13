@@ -1,13 +1,14 @@
 """JSON API for the college schedule. Both versions share the same database."""
 
 import sqlite3
-from datetime import date, timedelta
+from datetime import timedelta
 
 from flask import Blueprint, g, jsonify, request, session, url_for
 from werkzeug.security import check_password_hash
 
 from lesson_fields import LESSON_TYPES, SUBGROUPS
 from models import get_db
+from schedule_dates import visible_week_start
 
 api = Blueprint("api", __name__, url_prefix="/api/<version>")
 TIMES = {
@@ -100,7 +101,7 @@ def lesson_json(row, version):
         "ends_at": row["ends_at"],
     }
     if version == "v2":
-        monday = date.today() - timedelta(days=date.today().weekday())
+        monday = visible_week_start()
         data.update(
             date=(monday + timedelta(days=row["day_of_week"] - 1)).isoformat(),
             lesson_type=row["lesson_type"],

@@ -32,6 +32,7 @@ from api import api
 from api import error as api_error
 from lesson_fields import LESSON_TYPES, SUBGROUPS, split_subject_name
 from models import get_db, init_app
+from schedule_dates import visible_week_start
 
 app = Flask(__name__)
 production_mode = os.environ.get("SEED_DEMO_DATA", "1") == "0"
@@ -189,7 +190,7 @@ def schedule():
                 for key in ("subject_name", "teacher_name", "classroom_name", "comment")
             )
         ]
-    week_start = date.today() - timedelta(days=date.today().weekday())
+    week_start = visible_week_start()
     schedule_days = []
     if group_id:
         for day_number, day_name in DAYS.items():
@@ -266,8 +267,7 @@ def calendar_export(group_id):
     if group is None:
         abort(404)
     entries = schedule_query("WHERE e.is_published = 1 AND e.group_id = ?", (group_id,))
-    today = date.today()
-    monday = today - timedelta(days=today.weekday())
+    monday = visible_week_start()
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
@@ -312,7 +312,7 @@ def calendar_export(group_id):
         "\r\n".join(lines) + "\r\n",
         mimetype="text/calendar",
         headers={
-            "Content-Disposition": f'attachment; filename="schedule-{group["name"]}.ics"'
+            "Content-Disposition": f'attachment; filename="schedule-{group_id}.ics"'
         },
     )
 
@@ -326,7 +326,7 @@ def csv_export(group_id):
     if group is None:
         abort(404)
     entries = schedule_query("WHERE e.is_published = 1 AND e.group_id = ?", (group_id,))
-    monday = date.today() - timedelta(days=date.today().weekday())
+    monday = visible_week_start()
     output = StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(

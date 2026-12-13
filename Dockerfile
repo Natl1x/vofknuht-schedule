@@ -26,7 +26,7 @@ ENV PATH="/opt/venv/bin:$PATH" \
 
 # A new named volume inherits these writable directory permissions.
 RUN mkdir -p /app/data/uploads /backups && chown -R app:app /app/data /backups
-COPY --chown=app:app main.py api.py models.py lesson_fields.py schema.sql ./
+COPY --chown=app:app main.py api.py models.py lesson_fields.py schedule_dates.py schema.sql ./
 COPY --chown=app:app templates ./templates
 COPY --chown=app:app static ./static
 COPY --chown=app:app docs/openapi.json ./docs/openapi.json
