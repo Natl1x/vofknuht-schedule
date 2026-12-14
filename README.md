@@ -23,7 +23,7 @@ JavaScript, Tesseract, Gunicorn, Nginx і Docker Compose. Ліцензію дл�
 | [№6](lab-reports/lab06-report-yatskiv.md) | Сторінка відгуків із `fetch()`, валідацією та обробкою помилок |
 | [№7](lab-reports/lab07-report-yatskiv.md) | Модульні та інтеграційні тести pytest, [сценарії й покриття](TESTING.md) |
 | [№8](lab-reports/lab08-report-yatskiv.md) | Docker, Compose, SQLite volume, Nginx і резервні копії |
-| [№9](lab-reports/lab09-report-yatskiv.md) | Пошук, експорт CSV, копіювання пар, захист форм, документація й [презентація](presentation/lab09.html) |
+| [№9](lab-reports/lab09-report-yatskiv.md) | Пошук, експорт CSV, копіювання пар, захист форм, документація й [презентація PowerPoint](presentation/lab09.pptx) |
 
 ## Лабораторна робота №2 — Git workflow
 
