@@ -503,10 +503,20 @@
     },
     "/groups/{id}/lessons": {
       "get": {
-        "summary": "Опубліковані пари групи",
+        "summary": "Опубліковані пари групи за вибраний тиждень",
         "parameters": [
           {
             "$ref": "#/components/parameters/id"
+          },
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "description": "Дата будь-якого дня тижня у форматі YYYY-MM-DD. За замовчуванням — поточний навчальний тиждень.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ],
         "responses": {

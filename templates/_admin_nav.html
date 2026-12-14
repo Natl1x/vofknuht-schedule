@@ -1,8 +1,10 @@
 <nav class="admin-nav" aria-label="Розділи адмінпанелі">
     <a href="{{ url_for('admin') }}"
        {% if request.endpoint == 'admin' %}aria-current="page"{% endif %}>Огляд</a>
+    <a href="{{ url_for('admin_schedule_grid') }}"
+       {% if request.endpoint in ('admin_schedule_grid', 'delete_schedule_period') %}aria-current="page"{% endif %}>Таблиця розкладу</a>
     <a href="{{ url_for('admin_schedule') }}"
-       {% if request.endpoint in ('admin_schedule', 'delete_schedule') %}aria-current="page"{% endif %}>Розклад</a>
+       {% if request.endpoint in ('admin_schedule', 'delete_schedule') %}aria-current="page"{% endif %}>Базові пари</a>
     <a href="{{ url_for('admin_teachers') }}"
        {% if request.endpoint in ('admin_teachers', 'delete_teacher') %}aria-current="page"{% endif %}>Викладачі</a>
     <a href="{{ url_for('admin_catalog', kind='groups') }}"

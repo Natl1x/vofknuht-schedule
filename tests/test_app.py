@@ -121,7 +121,7 @@ class ScheduleAppTests(unittest.TestCase):
         self.assertEqual(calendar.status_code, 200)
         self.assertEqual(calendar.mimetype, "text/calendar")
         self.assertIn("BEGIN:VCALENDAR", calendar.get_data(as_text=True))
-        self.assertIn("RRULE:FREQ=WEEKLY", calendar.get_data(as_text=True))
+        self.assertIn("BEGIN:VEVENT", calendar.get_data(as_text=True))
         self.login("admin@vofknuht.local", "admin123")
         imported = self.client.post(
             "/admin/import",

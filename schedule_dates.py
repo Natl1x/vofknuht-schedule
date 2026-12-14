@@ -10,3 +10,14 @@ def visible_week_start(today=None):
     if weekday >= 5:
         return today + timedelta(days=7 - weekday)
     return today - timedelta(days=weekday)
+
+
+def requested_week(value):
+    """Normalize an optional ISO date to Monday; invalid values use this week."""
+    if value:
+        try:
+            selected = date.fromisoformat(value)
+            return selected - timedelta(days=selected.weekday())
+        except ValueError:
+            pass
+    return visible_week_start()

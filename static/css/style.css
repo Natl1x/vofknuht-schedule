@@ -1131,6 +1131,184 @@ footer {
   color: var(--muted);
   font-size: 14px;
 }
+.week-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.week-switcher strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.grid-toolbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.grid-group-picker {
+  flex: 0 1 320px;
+}
+.grid-group-picker label,
+.grid-dates label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.grid-editor {
+  margin-bottom: 20px;
+}
+.grid-editor-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin-bottom: 20px;
+}
+.grid-editor-heading h2,
+.grid-periods h2,
+.grid-empty h2 {
+  margin: 0 0 6px;
+  font-size: 21px;
+}
+.grid-editor-heading p,
+.grid-editor-footer p,
+.grid-empty p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.grid-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.grid-dates input {
+  min-width: 170px;
+}
+.grid-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.schedule-grid-table {
+  width: 100%;
+  min-width: 1150px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.schedule-grid-table th,
+.schedule-grid-table td {
+  padding: 12px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.schedule-grid-table tr:last-child th,
+.schedule-grid-table tr:last-child td {
+  border-bottom: 0;
+}
+.schedule-grid-table th:last-child,
+.schedule-grid-table td:last-child {
+  border-right: 0;
+}
+.schedule-grid-table thead th,
+.schedule-grid-table tbody th {
+  background: var(--sky);
+}
+.schedule-grid-table thead th {
+  font-size: 14px;
+}
+.schedule-grid-table tbody th {
+  width: 96px;
+}
+.schedule-grid-table tbody th strong,
+.schedule-grid-table tbody th span {
+  display: block;
+}
+.schedule-grid-table tbody th strong {
+  color: var(--blue);
+  font-size: 20px;
+}
+.schedule-grid-table tbody th span {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.grid-cell {
+  display: grid;
+  gap: 8px;
+}
+.grid-cell select {
+  min-height: 38px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.grid-cell details {
+  min-width: 0;
+}
+.grid-cell summary {
+  color: var(--blue);
+  font-size: 12px;
+  cursor: pointer;
+}
+.grid-cell-fields {
+  display: grid;
+  gap: 7px;
+  padding-top: 8px;
+}
+.grid-publish {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.grid-publish input {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+}
+.grid-editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 20px;
+}
+.grid-period-list {
+  display: grid;
+}
+.grid-period-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.grid-period-row:last-child {
+  border-bottom: 0;
+}
+.grid-period-row span {
+  flex: 1 1 220px;
+  font-variant-numeric: tabular-nums;
+}
+.grid-period-row form {
+  margin: 0;
+}
+.grid-period-row button {
+  min-height: 32px;
+}
 .week-nav {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1193,6 +1371,27 @@ footer {
   border-color: var(--field-border);
 }
 @media (max-width: 620px) {
+  .week-switcher {
+    flex-wrap: wrap;
+  }
+  .week-switcher strong {
+    order: -1;
+    flex: 0 0 100%;
+  }
+  .grid-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .grid-group-picker {
+    flex: 1 1 auto;
+  }
+  .grid-editor {
+    padding: 16px;
+  }
+  .grid-dates,
+  .grid-dates label {
+    width: 100%;
+  }
   .schedule-toolbar {
     flex-direction: column;
     align-items: stretch;
@@ -1236,6 +1435,7 @@ footer {
   .schedule-toolbar,
   .schedule-filters,
   .week-nav,
+  .week-switcher,
   .bottom-note,
   .flash {
     display: none !important;

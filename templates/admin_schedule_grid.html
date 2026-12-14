@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Таблиця розкладу{% endblock %}
+{% block content %}
+    <section class="page-heading admin-heading">
+        <p class="eyebrow">Адмінпанель / розклад</p>
+        <h1>{{ 'Редагування періоду' if period else 'Розклад у таблиці' }}</h1>
+        <p class="lead">Оберіть групу й дати. Заповнені клітинки щотижня замінюють базові пари лише в цьому проміжку; порожні залишають базовий розклад.</p>
+    </section>
+    {% include "_admin_nav.html" %}
+
+    <div class="grid-toolbar panel">
+        <form method="get" class="grid-group-picker">
+            <label for="grid-group">Навчальна група
+                <select id="grid-group" name="group" onchange="this.form.submit()">
+                    {% for group in groups %}
+                        <option value="{{ group['id'] }}" {% if group_id == group['id'] %}selected{% endif %}>{{ group['name'] }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <noscript><button class="secondary-button" type="submit">Обрати</button></noscript>
+        </form>
+        <a class="secondary-button" href="{{ url_for('admin_schedule') }}">Базові пари →</a>
+    </div>
+
+    {% if groups and subjects and teachers and classrooms %}
+        <form method="post" class="grid-editor panel" action="{{ url_for('admin_schedule_grid', period=period['id'] if period else none) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="group_id" value="{{ group_id }}">
+            <div class="grid-editor-heading">
+                <div>
+                    <h2>{{ 'Період №' ~ period['id'] if period else 'Новий період' }}</h2>
+                    <p>Початкова та кінцева дати включені. Оберіть проміжок до одного року.</p>
+                </div>
+                <div class="grid-dates">
+                    <label>Від дня<input type="date" name="starts_on" value="{{ starts_on }}" required></label>
+                    <label>До дня<input type="date" name="ends_on" value="{{ ends_on }}" required></label>
+                </div>
+            </div>
+            <div class="grid-table-wrap">
+                <table class="schedule-grid-table">
+                    <thead><tr><th scope="col">Пара</th>{% for number, name in days.items() %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
+                    <tbody>
+                    {% for pair_number, hours in pair_times.items() %}
+                        <tr>
+                            <th scope="row"><strong>{{ pair_number }}</strong><span>{{ hours[0] }}–{{ hours[1] }}</span></th>
+                            {% for day_number, day_name in days.items() %}
+                                {% set cell = cell_data.get((day_number, pair_number), {}) %}
+                                {% set prefix = 'cell_' ~ day_number ~ '_' ~ pair_number ~ '_' %}
+                                <td>
+                                    <div class="grid-cell">
+                                        <select name="{{ prefix }}subject_id" aria-label="Предмет: {{ day_name }}, {{ pair_number }} пара">
+                                            <option value="">Без заміни</option>
+                                            {% for subject in subjects %}
+                                                <option value="{{ subject['id'] }}" {% if cell.get('subject_id', '')|string == subject['id']|string %}selected{% endif %}>{{ subject['name'] }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <details {% if cell.get('subject_id') %}open{% endif %}>
+                                            <summary>Викладач і деталі</summary>
+                                            <div class="grid-cell-fields">
+                                                <select name="{{ prefix }}teacher_id" aria-label="Викладач: {{ day_name }}, {{ pair_number }} пара">
+                                                    <option value="">Оберіть викладача</option>
+                                                    {% for teacher in teachers %}
+                                                        <option value="{{ teacher['id'] }}" {% if cell.get('teacher_id', '')|string == teacher['id']|string %}selected{% endif %}>{{ teacher['full_name'] }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                                <select name="{{ prefix }}classroom_id" aria-label="Аудиторія: {{ day_name }}, {{ pair_number }} пара">
+                                                    <option value="">Оберіть аудиторію</option>
+                                                    {% for room in classrooms %}
+                                                        <option value="{{ room['id'] }}" {% if cell.get('classroom_id', '')|string == room['id']|string %}selected{% endif %}>{{ room['name'] }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                                <select name="{{ prefix }}lesson_type" aria-label="Тип заняття: {{ day_name }}, {{ pair_number }} пара">
+                                                    {% for value, label in lesson_types.items() %}
+                                                        <option value="{{ value }}" {% if cell.get('lesson_type', '') == value %}selected{% endif %}>{{ label }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                                <select name="{{ prefix }}subgroup" aria-label="Підгрупа: {{ day_name }}, {{ pair_number }} пара">
+                                                    {% for value, label in subgroups.items() %}
+                                                        <option value="{{ value }}" {% if cell.get('subgroup', '') == value %}selected{% endif %}>{{ label }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                                <label class="grid-publish"><input type="checkbox" name="{{ prefix }}is_published" {% if cell.get('is_published', true) %}checked{% endif %}> Показувати студентам</label>
+                                            </div>
+                                        </details>
+                                    </div>
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="grid-editor-footer">
+                <p>Для незаповнених клітинок залишиться базова пара. Якщо очистити заповнену клітинку, базова пара повернеться.</p>
+                <button class="button" type="submit">Зберегти таблицю</button>
+            </div>
+        </form>
+    {% else %}
+        <section class="panel grid-empty"><h2>Підготуйте довідники</h2><p>Для створення таблиці потрібні група, предмети, викладачі та аудиторії.</p></section>
+    {% endif %}
+
+    {% if periods %}
+        <section class="panel grid-periods">
+            <h2>Періоди цієї групи</h2>
+            <div class="grid-period-list">
+                {% for item in periods %}
+                    <div class="grid-period-row">
+                        <span>{{ item['starts_on'] }} — {{ item['ends_on'] }}</span>
+                        <a href="{{ url_for('admin_schedule_grid', period=item['id']) }}">Редагувати</a>
+                        <form method="post" action="{{ url_for('delete_schedule_period', period_id=item['id']) }}" onsubmit="return confirm('Видалити цей період розкладу?')">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <button class="text-button danger" type="submit">Видалити</button>
+                        </form>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+    <script>
+        document.querySelectorAll('.grid-cell > select').forEach((subject) => {
+            subject.addEventListener('change', () => {
+                if (subject.value) subject.nextElementSibling.open = true;
+            });
+        });
+    </script>
+{% endblock %}

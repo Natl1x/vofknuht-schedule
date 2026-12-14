@@ -28,11 +28,12 @@ from flask import (
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
-from api import api
+from api import TIMES, api
 from api import error as api_error
 from lesson_fields import LESSON_TYPES, SUBGROUPS, split_subject_name
 from models import get_db, init_app
-from schedule_dates import visible_week_start
+from schedule_dates import requested_week, visible_week_start
+from schedule_service import effective_entry_ids, overlapping_period, resource_conflict
 
 app = Flask(__name__)
 production_mode = os.environ.get("SEED_DEMO_DATA", "1") == "0"
@@ -159,6 +160,14 @@ def schedule_query(where="", params=()):
     )
 
 
+def schedule_for_group_week(group_id, week_start):
+    ids = effective_entry_ids(get_db(), group_id, week_start)
+    if not ids:
+        return []
+    placeholders = ",".join("?" for _ in ids)
+    return schedule_query(f"WHERE e.id IN ({placeholders})", ids)
+
+
 @app.route("/")
 def home():
     """Головний маршрут веде безпосередньо до вибору розкладу."""
@@ -175,11 +184,8 @@ def schedule():
     selected_day = request.args.get("day", type=int)
     if selected_day not in DAYS:
         selected_day = None
-    where, params = "WHERE e.is_published = 1 AND 1 = 0", []
-    if group_id:
-        where = "WHERE e.is_published = 1 AND e.group_id = ?"
-        params.append(group_id)
-    entries = schedule_query(where, params)
+    week_start = requested_week(request.args.get("week"))
+    entries = schedule_for_group_week(group_id, week_start) if group_id else []
     if search:
         needle = search.casefold()
         entries = [
@@ -190,7 +196,6 @@ def schedule():
                 for key in ("subject_name", "teacher_name", "classroom_name", "comment")
             )
         ]
-    week_start = visible_week_start()
     schedule_days = []
     if group_id:
         for day_number, day_name in DAYS.items():
@@ -216,6 +221,8 @@ def schedule():
         search=search,
         week_start=week_start,
         week_end=week_start + timedelta(days=4),
+        previous_week=week_start - timedelta(days=7),
+        next_week=week_start + timedelta(days=7),
         today=date.today(),
     )
 
@@ -266,8 +273,8 @@ def calendar_export(group_id):
     )
     if group is None:
         abort(404)
-    entries = schedule_query("WHERE e.is_published = 1 AND e.group_id = ?", (group_id,))
-    monday = visible_week_start()
+    monday = requested_week(request.args.get("week"))
+    entries = schedule_for_group_week(group_id, monday)
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
@@ -300,7 +307,6 @@ def calendar_export(group_id):
                 f"DTSTAMP:{stamp}",
                 f"DTSTART;TZID=Europe/Kyiv:{starts}",
                 f"DTEND;TZID=Europe/Kyiv:{ends}",
-                "RRULE:FREQ=WEEKLY",
                 f"SUMMARY:{ical_escape(entry['subject_name'])}",
                 f"LOCATION:{ical_escape(entry['classroom_name'])}",
                 f"DESCRIPTION:{ical_escape(description)}",
@@ -325,8 +331,8 @@ def csv_export(group_id):
     ).fetchone()
     if group is None:
         abort(404)
-    entries = schedule_query("WHERE e.is_published = 1 AND e.group_id = ?", (group_id,))
-    monday = visible_week_start()
+    monday = requested_week(request.args.get("week"))
+    entries = schedule_for_group_week(group_id, monday)
     output = StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(
@@ -429,9 +435,26 @@ def logout():
 @app.route("/teacher")
 @role_required("teacher")
 def teacher_dashboard():
+    week_start = requested_week(request.args.get("week"))
+    db = get_db()
+    ids = [
+        entry_id
+        for group in db.execute("SELECT id FROM groups")
+        for entry_id in effective_entry_ids(db, group["id"], week_start, published_only=False)
+    ]
+    lessons = (
+        schedule_query(
+            f"WHERE e.teacher_id = ? AND e.id IN ({','.join('?' for _ in ids)})",
+            (g.user["id"], *ids),
+        ) if ids else []
+    )
     return render_template(
         "teacher_dashboard.html",
-        lessons=schedule_query("WHERE e.teacher_id = ?", (g.user["id"],)),
+        lessons=lessons,
+        week_start=week_start,
+        week_end=week_start + timedelta(days=4),
+        previous_week=week_start - timedelta(days=7),
+        next_week=week_start + timedelta(days=7),
     )
 
 
@@ -460,7 +483,7 @@ def save_comment(lesson_id):
         )
         db.commit()
         flash("Коментар до пари збережено.", "success")
-    return redirect(url_for("teacher_dashboard"))
+    return redirect(url_for("teacher_dashboard", week=request.form.get("week")))
 
 
 @app.post("/teacher/lessons/<int:lesson_id>/comment/delete")
@@ -473,7 +496,7 @@ def delete_comment(lesson_id):
     )
     db.commit()
     flash("Коментар видалено.", "success")
-    return redirect(url_for("teacher_dashboard"))
+    return redirect(url_for("teacher_dashboard", week=request.form.get("week")))
 
 
 @app.route("/admin")
@@ -606,7 +629,7 @@ def admin_schedule(entry_id=None):
     db = get_db()
     entry = (
         db.execute(
-            "SELECT * FROM schedule_entries WHERE id = ?", (entry_id,)
+            "SELECT * FROM schedule_entries WHERE id = ? AND period_id IS NULL", (entry_id,)
         ).fetchone()
         if entry_id
         else None
@@ -615,7 +638,7 @@ def admin_schedule(entry_id=None):
         abort(404)
     copy_id = request.args.get("copy", type=int) if entry_id is None else None
     copied_entry = (
-        db.execute("SELECT * FROM schedule_entries WHERE id = ?", (copy_id,)).fetchone()
+        db.execute("SELECT * FROM schedule_entries WHERE id = ? AND period_id IS NULL", (copy_id,)).fetchone()
         if copy_id
         else None
     )
@@ -635,20 +658,12 @@ def admin_schedule(entry_id=None):
         )
         lesson_type = request.form.get("lesson_type", "")
         subgroup = request.form.get("subgroup", "")
-        times = {
-            1: ("08:00", "09:20"),
-            2: ("09:30", "10:50"),
-            3: ("11:20", "12:40"),
-            4: ("12:50", "14:10"),
-            5: ("14:20", "15:40"),
-            6: ("15:50", "17:10"),
-        }
         try:
             if lesson_type not in LESSON_TYPES or subgroup not in SUBGROUPS:
                 raise ValueError("Оберіть коректний тип заняття та підгрупу.")
             payload = (
                 values
-                + times[values[5]]
+                + TIMES[values[5]]
                 + (1 if request.form.get("is_published") else 0, lesson_type, subgroup)
             )
             if entry:
@@ -681,12 +696,192 @@ def admin_schedule(entry_id=None):
     }
     return render_template(
         "admin_schedule.html",
-        entries=schedule_query(),
+        entries=schedule_query("WHERE e.period_id IS NULL"),
         entry=entry,
         form_entry=entry or copied_entry,
         is_copy=copied_entry is not None,
         **data,
     )
+
+
+def grid_cell_values(form):
+    """Read all non-empty cells of the weekly table without writing to the DB."""
+    cells = {}
+    for day_number in DAYS:
+        for pair_number in TIMES:
+            prefix = f"cell_{day_number}_{pair_number}_"
+            raw_subject = form.get(prefix + "subject_id", "")
+            if not raw_subject:
+                continue
+            subject_id = form.get(prefix + "subject_id", type=int)
+            cells[(day_number, pair_number)] = {
+                "subject_id": subject_id,
+                "teacher_id": form.get(prefix + "teacher_id", type=int),
+                "classroom_id": form.get(prefix + "classroom_id", type=int),
+                "lesson_type": form.get(prefix + "lesson_type", ""),
+                "subgroup": form.get(prefix + "subgroup", ""),
+                "is_published": int(prefix + "is_published" in form),
+            }
+    return cells
+
+
+def grid_error(db, group_id, starts_on, ends_on, period_id, cells):
+    """Return the first problem with a period or its filled cells."""
+    if db.execute("SELECT 1 FROM groups WHERE id = ?", (group_id,)).fetchone() is None:
+        return "Оберіть навчальну групу."
+    try:
+        start, end = date.fromisoformat(starts_on), date.fromisoformat(ends_on)
+    except (TypeError, ValueError):
+        return "Оберіть коректні дати початку й завершення."
+    if start > end or (end - start).days > 366:
+        return "Кінець періоду має бути після початку; максимум — один рік."
+    if overlapping_period(db, group_id, starts_on, ends_on, period_id):
+        return "Для групи вже існує період із перетином дат. Відредагуйте його або змініть дати."
+    if not cells:
+        return "Заповніть хоча б одну клітинку таблиці."
+    for (day_number, pair_number), cell in cells.items():
+        if cell["lesson_type"] not in LESSON_TYPES or cell["subgroup"] not in SUBGROUPS:
+            return f"{DAYS[day_number]}, {pair_number} пара: перевірте тип і підгрупу."
+        for table, key, extra in (
+            ("subjects", "subject_id", ""),
+            ("users", "teacher_id", " AND role = 'teacher'"),
+            ("classrooms", "classroom_id", ""),
+        ):
+            if db.execute(f"SELECT 1 FROM {table} WHERE id = ?" + extra, (cell[key],)).fetchone() is None:
+                return f"{DAYS[day_number]}, {pair_number} пара: оберіть предмет, викладача й аудиторію."
+        first_date = start + timedelta(days=(day_number - 1 - start.weekday()) % 7)
+        current_date = first_date
+        while current_date <= end:
+            conflict = resource_conflict(
+                db, group_id, current_date, pair_number,
+                cell["teacher_id"], cell["classroom_id"],
+            )
+            if conflict:
+                return (
+                    f"{current_date.strftime('%d.%m.%Y')}, {pair_number} пара: "
+                    f"викладач або аудиторія зайняті в групі {conflict['group_name']}."
+                )
+            current_date += timedelta(days=7)
+    return None
+
+
+@app.route("/admin/schedule/grid", methods=("GET", "POST"))
+@role_required("admin")
+def admin_schedule_grid():
+    """Create or edit a dated weekly overlay using a day-by-pair table."""
+    db = get_db()
+    groups = db.execute("SELECT * FROM groups ORDER BY name").fetchall()
+    period_id = request.values.get("period", type=int)
+    period = db.execute("SELECT * FROM schedule_periods WHERE id = ?", (period_id,)).fetchone() if period_id else None
+    if period_id and period is None:
+        abort(404)
+    group_id = (
+        request.form.get("group_id", type=int)
+        if request.method == "POST"
+        else (period["group_id"] if period else request.args.get("group", type=int))
+    )
+    if not group_id and groups:
+        group_id = groups[0]["id"]
+    monday = visible_week_start()
+    starts_on = request.form.get("starts_on") if request.method == "POST" else (
+        period["starts_on"] if period else monday.isoformat()
+    )
+    ends_on = request.form.get("ends_on") if request.method == "POST" else (
+        period["ends_on"] if period else (monday + timedelta(days=27)).isoformat()
+    )
+    if request.method == "POST":
+        if period and group_id != period["group_id"]:
+            issue = "Не можна змінити групу вже створеного періоду."
+        else:
+            cells = grid_cell_values(request.form)
+            issue = grid_error(db, group_id, starts_on, ends_on, period_id, cells)
+        if issue:
+            flash(issue, "error")
+        else:
+            try:
+                with db:
+                    if period:
+                        db.execute(
+                            "UPDATE schedule_periods SET starts_on = ?, ends_on = ? WHERE id = ?",
+                            (starts_on, ends_on, period_id),
+                        )
+                    else:
+                        period_id = db.execute(
+                            "INSERT INTO schedule_periods (group_id, starts_on, ends_on) VALUES (?, ?, ?)",
+                            (group_id, starts_on, ends_on),
+                        ).lastrowid
+                    old_cells = {
+                        (row["day_of_week"], row["pair_number"]): row["id"]
+                        for row in db.execute(
+                            "SELECT id, day_of_week, pair_number FROM schedule_entries WHERE period_id = ?",
+                            (period_id,),
+                        )
+                    }
+                    for (day_number, pair_number), cell in cells.items():
+                        payload = (
+                            group_id, cell["subject_id"], cell["teacher_id"], cell["classroom_id"],
+                            day_number, pair_number, *TIMES[pair_number],
+                            cell["lesson_type"], cell["subgroup"], cell["is_published"],
+                        )
+                        old_id = old_cells.pop((day_number, pair_number), None)
+                        if old_id:
+                            db.execute(
+                                """UPDATE schedule_entries SET group_id=?, subject_id=?, teacher_id=?,
+                                   classroom_id=?, day_of_week=?, pair_number=?, starts_at=?, ends_at=?,
+                                   lesson_type=?, subgroup=?, is_published=? WHERE id=?""",
+                                payload + (old_id,),
+                            )
+                        else:
+                            db.execute(
+                                """INSERT INTO schedule_entries
+                                   (group_id, subject_id, teacher_id, classroom_id, day_of_week,
+                                    pair_number, starts_at, ends_at, lesson_type, subgroup, is_published, period_id)
+                                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                payload + (period_id,),
+                            )
+                    for old_id in old_cells.values():
+                        db.execute("DELETE FROM schedule_entries WHERE id = ?", (old_id,))
+                flash("Таблицю розкладу збережено.", "success")
+                return redirect(url_for("admin_schedule_grid", period=period_id))
+            except sqlite3.IntegrityError:
+                flash("Не вдалося зберегти таблицю: перевірте конфлікти пар і дані.", "error")
+        cell_data = {
+            (day_number, pair_number): {
+                key: request.form.get(f"cell_{day_number}_{pair_number}_{key}", "")
+                for key in ("subject_id", "teacher_id", "classroom_id", "lesson_type", "subgroup")
+            } | {"is_published": f"cell_{day_number}_{pair_number}_is_published" in request.form}
+            for day_number in DAYS for pair_number in TIMES
+        }
+    else:
+        cell_data = {
+            (row["day_of_week"], row["pair_number"]): dict(row)
+            for row in db.execute("SELECT * FROM schedule_entries WHERE period_id = ?", (period_id,))
+        } if period else {}
+    periods = db.execute(
+        "SELECT * FROM schedule_periods WHERE group_id = ? ORDER BY starts_on DESC", (group_id,)
+    ).fetchall() if group_id else []
+    return render_template(
+        "admin_schedule_grid.html", groups=groups, group_id=group_id,
+        starts_on=starts_on, ends_on=ends_on, period=period,
+        periods=periods, cell_data=cell_data, pair_times=TIMES,
+        subjects=db.execute("SELECT * FROM subjects ORDER BY name").fetchall(),
+        teachers=db.execute("SELECT * FROM users WHERE role='teacher' ORDER BY full_name").fetchall(),
+        classrooms=db.execute("SELECT * FROM classrooms ORDER BY name").fetchall(),
+    )
+
+
+@app.post("/admin/schedule/grid/<int:period_id>/delete")
+@role_required("admin")
+def delete_schedule_period(period_id):
+    db = get_db()
+    period = db.execute("SELECT group_id FROM schedule_periods WHERE id = ?", (period_id,)).fetchone()
+    if period is None:
+        abort(404)
+    with db:
+        db.execute("DELETE FROM schedule_entries WHERE period_id = ?", (period_id,))
+        db.execute("DELETE FROM schedule_periods WHERE id = ?", (period_id,))
+    flash("Період розкладу видалено; базові пари знову діють.", "success")
+    return redirect(url_for("admin_schedule_grid", group=period["group_id"]))
 
 
 @app.post("/admin/schedule/publication")

@@ -4,8 +4,13 @@
     <section class="page-heading">
         <p class="eyebrow">Кабінет викладача</p>
         <h1>Мої заняття</h1>
-        <p class="lead">Додавайте важливі повідомлення лише до пар, які закріплено за вами.</p>
+        <p class="lead">Додавайте важливі повідомлення до закріплених за вами пар вибраного тижня.</p>
     </section>
+    <nav class="week-switcher" aria-label="Вибір навчального тижня">
+        <a class="secondary-button" href="{{ url_for('teacher_dashboard', week=previous_week.isoformat()) }}">← Попередній</a>
+        <strong>{{ week_start.strftime('%d.%m') }}–{{ week_end.strftime('%d.%m.%Y') }}</strong>
+        <a class="secondary-button" href="{{ url_for('teacher_dashboard', week=next_week.isoformat()) }}">Наступний →</a>
+    </nav>
     <section class="grid two section">
         {% for lesson in lessons %}
             <article class="card">
@@ -17,6 +22,7 @@
                       action="{{ url_for('save_comment', lesson_id=lesson['id']) }}"
                       method="post">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="week" value="{{ week_start.isoformat() }}">
                     <label for="comment-{{ lesson['id'] }}">Коментар для студентів</label>
                     <textarea id="comment-{{ lesson['id'] }}"
                               name="body"
@@ -28,12 +34,13 @@
                     <form action="{{ url_for('delete_comment', lesson_id=lesson['id']) }}"
                           method="post">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="week" value="{{ week_start.isoformat() }}">
                         <button class="text-button danger" type="submit">Видалити коментар</button>
                     </form>
                 {% endif %}
             </article>
         {% else %}
-            <p class="notice">Адміністратор ще не закріпив за вами заняття.</p>
+            <p class="notice">На цей тиждень закріплених занять немає.</p>
         {% endfor %}
     </section>
 {% endblock %}

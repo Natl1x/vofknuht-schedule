@@ -3,8 +3,8 @@
 {% block content %}
     <section class="page-heading admin-heading">
         <p class="eyebrow">Адмінпанель / розклад</p>
-        <h1>{{ 'Редагування пари' if entry else ('Копіювання пари' if is_copy else 'Формування розкладу') }}</h1>
-        <p class="lead">Заповніть дані заняття. Система автоматично попередить про конфлікт.</p>
+        <h1>{{ 'Редагування пари' if entry else ('Копіювання пари' if is_copy else 'Базові пари') }}</h1>
+        <p class="lead">Ці пари повторюються щотижня. Для змін на певні дати відкрийте <a href="{{ url_for('admin_schedule_grid') }}">таблицю розкладу</a>.</p>
     </section>
     {% include "_admin_nav.html" %}
     <div class="schedule-workspace">

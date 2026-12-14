@@ -7,14 +7,14 @@
             <h1>Керування розкладом</h1>
             <p>Заняття, викладачі та навчальні довідники</p>
         </div>
-        <a class="button" href="{{ url_for('admin_schedule') }}">+ Додати пару</a>
+        <a class="button" href="{{ url_for('admin_schedule_grid') }}">+ Створити таблицю</a>
     </section>
     {% include "_admin_nav.html" %}
     <section class="metric-grid" aria-label="Статистика системи">
         <article class="metric-card">
             <span>Пари</span>
             <strong>{{ counts['schedule_entries'] }}</strong>
-            <a href="{{ url_for('admin_schedule') }}">Відкрити розклад →</a>
+            <a href="{{ url_for('admin_schedule_grid') }}">Відкрити таблицю →</a>
         </article>
         <article class="metric-card">
             <span>Викладачі</span>

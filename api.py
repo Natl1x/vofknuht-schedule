@@ -8,7 +8,8 @@ from werkzeug.security import check_password_hash
 
 from lesson_fields import LESSON_TYPES, SUBGROUPS
 from models import get_db
-from schedule_dates import visible_week_start
+from schedule_dates import requested_week, visible_week_start
+from schedule_service import effective_entry_ids
 
 api = Blueprint("api", __name__, url_prefix="/api/<version>")
 TIMES = {
@@ -84,7 +85,7 @@ def lesson_row(entry_id, *, published_only=False):
     )
 
 
-def lesson_json(row, version):
+def lesson_json(row, version, week_start=None):
     data = {
         "id": row["id"],
         "group_id": row["group_id"],
@@ -101,7 +102,7 @@ def lesson_json(row, version):
         "ends_at": row["ends_at"],
     }
     if version == "v2":
-        monday = visible_week_start()
+        monday = week_start or visible_week_start()
         data.update(
             date=(monday + timedelta(days=row["day_of_week"] - 1)).isoformat(),
             lesson_type=row["lesson_type"],
@@ -215,13 +216,10 @@ def group_lessons(version, group_id):
     db = get_db()
     if db.execute("SELECT 1 FROM groups WHERE id=?", (group_id,)).fetchone() is None:
         return error("Групу не знайдено.", 404)
-    rows = db.execute(
-        """SELECT e.id FROM schedule_entries e WHERE e.group_id=? AND e.is_published=1
-                         ORDER BY e.day_of_week,e.pair_number""",
-        (group_id,),
-    ).fetchall()
+    week_start = requested_week(request.args.get("week"))
+    ids = effective_entry_ids(db, group_id, week_start)
     return jsonify(
-        lessons=[lesson_json(lesson_row(row["id"]), version) for row in rows]
+        lessons=[lesson_json(lesson_row(entry_id), version, week_start) for entry_id in ids]
     )
 
 
@@ -328,6 +326,8 @@ def update_lesson(version, entry_id):
     old = lesson_row(entry_id)
     if old is None:
         return error("Пару не знайдено.", 404)
+    if old["period_id"] is not None:
+        return error("Пари періоду редагуються в таблиці розкладу.", 409)
     data, failure = json_body()
     if failure:
         return failure
@@ -372,9 +372,12 @@ def delete_lesson(version, entry_id):
     if failure := user_with_role("admin"):
         return failure
     db = get_db()
-    cursor = db.execute("DELETE FROM schedule_entries WHERE id=?", (entry_id,))
-    if not cursor.rowcount:
+    old = lesson_row(entry_id)
+    if old is None:
         return error("Пару не знайдено.", 404)
+    if old["period_id"] is not None:
+        return error("Пари періоду видаляються в таблиці розкладу.", 409)
+    cursor = db.execute("DELETE FROM schedule_entries WHERE id=?", (entry_id,))
     db.commit()
     return "", 204
 

@@ -39,8 +39,67 @@ def init_db():
         )
     with db:
         migrate_lesson_fields(db)
+    migrate_schedule_periods(db)
+    db.executescript("""
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_default_group_slot
+            ON schedule_entries(group_id, day_of_week, pair_number) WHERE period_id IS NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_default_teacher_slot
+            ON schedule_entries(teacher_id, day_of_week, pair_number) WHERE period_id IS NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_default_room_slot
+            ON schedule_entries(classroom_id, day_of_week, pair_number) WHERE period_id IS NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_period_slot
+            ON schedule_entries(period_id, day_of_week, pair_number) WHERE period_id IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS ix_schedule_period_dates
+            ON schedule_periods(group_id, starts_on, ends_on);
+    """)
     _seed_data(db)
     db.commit()
+
+
+def migrate_schedule_periods(db):
+    """Move legacy entries into a period-aware table without losing comments."""
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(schedule_entries)")}
+    if "period_id" in columns:
+        return
+    db.commit()
+    db.execute("PRAGMA foreign_keys = OFF")
+    try:
+        db.executescript("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE schedule_entries_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE RESTRICT,
+                subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE RESTRICT,
+                teacher_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                classroom_id INTEGER NOT NULL REFERENCES classrooms(id) ON DELETE RESTRICT,
+                period_id INTEGER REFERENCES schedule_periods(id) ON DELETE CASCADE,
+                day_of_week INTEGER NOT NULL CHECK (day_of_week BETWEEN 1 AND 5),
+                pair_number INTEGER NOT NULL CHECK (pair_number BETWEEN 1 AND 6),
+                starts_at TEXT NOT NULL,
+                ends_at TEXT NOT NULL,
+                lesson_type TEXT NOT NULL DEFAULT '' CHECK (lesson_type IN ('', 'lecture', 'practice', 'lab')),
+                subgroup TEXT NOT NULL DEFAULT '' CHECK (subgroup IN ('', '1', '2', '3', '4', '5', '6', '7', '8', '9')),
+                is_published INTEGER NOT NULL DEFAULT 1 CHECK (is_published IN (0, 1))
+            );
+            INSERT INTO schedule_entries_new (
+                id, group_id, subject_id, teacher_id, classroom_id,
+                day_of_week, pair_number, starts_at, ends_at,
+                lesson_type, subgroup, is_published
+            ) SELECT id, group_id, subject_id, teacher_id, classroom_id,
+                     day_of_week, pair_number, starts_at, ends_at,
+                     lesson_type, subgroup, is_published
+              FROM schedule_entries;
+            DROP TABLE schedule_entries;
+            ALTER TABLE schedule_entries_new RENAME TO schedule_entries;
+            COMMIT;
+        """)
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.execute("PRAGMA foreign_keys = ON")
+    if db.execute("PRAGMA foreign_key_check").fetchone():
+        raise sqlite3.IntegrityError("Migration broke database references")
 
 
 def migrate_lesson_fields(db):

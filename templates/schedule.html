@@ -23,6 +23,7 @@
     </div>
     <div class="schedule-toolbar">
         <form class="group-picker" method="get">
+            <input type="hidden" name="week" value="{{ week_start.isoformat() }}">
             <label for="group">Навчальна група</label>
             <select id="group" name="group" onchange="this.form.submit()">
                 <option value=""
@@ -39,8 +40,8 @@
         </form>
         {% if selected_group %}
             <div class="schedule-actions">
-                <a class="calendar-link" href="{{ url_for('calendar_export', group_id=selected_group) }}">Календар .ics</a>
-                <a class="calendar-link" href="{{ url_for('csv_export', group_id=selected_group) }}">Таблиця .csv</a>
+                <a class="calendar-link" href="{{ url_for('calendar_export', group_id=selected_group, week=week_start.isoformat()) }}">Календар .ics</a>
+                <a class="calendar-link" href="{{ url_for('csv_export', group_id=selected_group, week=week_start.isoformat()) }}">Таблиця .csv</a>
                 <button class="secondary-button print-button" type="button" onclick="window.print()">Друк</button>
             </div>
         {% else %}
@@ -48,8 +49,14 @@
         {% endif %}
     </div>
     {% if selected_group %}
+        <nav class="week-switcher" aria-label="Вибір навчального тижня">
+            <a class="secondary-button" href="{{ url_for('schedule', group=selected_group, week=previous_week.isoformat(), q=search, day=selected_day) }}">← Попередній</a>
+            <strong>{{ week_start.strftime('%d.%m') }}–{{ week_end.strftime('%d.%m.%Y') }}</strong>
+            <a class="secondary-button" href="{{ url_for('schedule', group=selected_group, week=next_week.isoformat(), q=search, day=selected_day) }}">Наступний →</a>
+        </nav>
         <form class="schedule-filters" method="get" role="search">
             <input type="hidden" name="group" value="{{ selected_group }}">
+            <input type="hidden" name="week" value="{{ week_start.isoformat() }}">
             <label for="schedule-search">Знайти пару
                 <input id="schedule-search" name="q" type="search" maxlength="80" value="{{ search }}" placeholder="Предмет, викладач або аудиторія">
             </label>
@@ -63,7 +70,7 @@
             </label>
             <button class="button" type="submit">Застосувати</button>
             {% if search or selected_day %}
-                <a class="filter-reset" href="{{ url_for('schedule', group=selected_group) }}">Скинути</a>
+                <a class="filter-reset" href="{{ url_for('schedule', group=selected_group, week=week_start.isoformat()) }}">Скинути</a>
             {% endif %}
         </form>
         <nav class="week-nav" aria-label="Перейти до дня тижня">
