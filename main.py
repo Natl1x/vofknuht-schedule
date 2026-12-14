@@ -525,24 +525,25 @@ def admin_teachers():
             request.form.get(key, "").strip()
             for key in ("full_name", "email", "password")
         )
-        if not name or not email or len(password) < 6:
-            flash("Вкажіть ПІБ, email і пароль щонайменше з 6 символів.", "error")
+        role = request.form.get("role", "teacher")
+        if not name or not email or len(password) < 6 or role not in {"teacher", "admin"}:
+            flash("Вкажіть ім’я, email, роль і пароль щонайменше з 6 символів.", "error")
         else:
             try:
                 db = get_db()
                 db.execute(
-                    "INSERT INTO users (full_name, email, password_hash, role) VALUES (?, ?, ?, 'teacher')",
-                    (name, email.lower(), generate_password_hash(password)),
+                    "INSERT INTO users (full_name, email, password_hash, role) VALUES (?, ?, ?, ?)",
+                    (name, email.lower(), generate_password_hash(password), role),
                 )
                 db.commit()
-                flash("Акаунт викладача створено.", "success")
+                flash("Акаунт адміністратора створено." if role == "admin" else "Акаунт викладача створено.", "success")
             except sqlite3.IntegrityError:
                 flash("Такий email уже зареєстровано.", "error")
         return redirect(url_for("admin_teachers"))
     return render_template(
         "admin_teachers.html",
         teachers=get_db()
-        .execute("SELECT * FROM users WHERE role = 'teacher' ORDER BY full_name")
+        .execute("SELECT * FROM users ORDER BY role, full_name")
         .fetchall(),
     )
 

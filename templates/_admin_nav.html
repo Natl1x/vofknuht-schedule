@@ -6,7 +6,7 @@
     <a href="{{ url_for('admin_schedule') }}"
        {% if request.endpoint in ('admin_schedule', 'delete_schedule') %}aria-current="page"{% endif %}>Базові пари</a>
     <a href="{{ url_for('admin_teachers') }}"
-       {% if request.endpoint in ('admin_teachers', 'delete_teacher') %}aria-current="page"{% endif %}>Викладачі</a>
+       {% if request.endpoint in ('admin_teachers', 'delete_teacher') %}aria-current="page"{% endif %}>Користувачі</a>
     <a href="{{ url_for('admin_catalog', kind='groups') }}"
        {% if request.view_args and request.view_args.get('kind') == 'groups' %}aria-current="page"{% endif %}>Групи</a>
     <a href="{{ url_for('admin_catalog', kind='subjects') }}"

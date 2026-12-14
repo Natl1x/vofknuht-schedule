@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Викладачі{% endblock %}
+{% block title %}Користувачі{% endblock %}
 {% block content %}
     <section class="page-heading admin-heading">
         <p class="eyebrow">Адмінпанель / користувачі</p>
-        <h1>Викладачі</h1>
-        <p class="lead">Створюйте службові акаунти. Викладач бачитиме лише закріплені за ним пари.</p>
+        <h1>Користувачі</h1>
+        <p class="lead">Створюйте акаунти викладачів та адміністраторів.</p>
     </section>
     {% include "_admin_nav.html" %}
     <div class="admin-layout">
@@ -12,13 +12,19 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="panel-heading">
                 <h2>Новий акаунт</h2>
-                <p>Передайте пароль викладачеві безпечним способом.</p>
+                <p>Передайте пароль власнику акаунта безпечним способом.</p>
             </div>
             <label>
                 ПІБ<input name="full_name" placeholder="Наприклад, Олена Мельник" required>
             </label>
             <label>
                 Email<input type="email" name="email" placeholder="name@vofknuht.local" required>
+            </label>
+            <label>Роль
+                <select name="role" required>
+                    <option value="teacher">Викладач</option>
+                    <option value="admin">Адміністратор</option>
+                </select>
             </label>
             <label>
                 Початковий пароль<input type="password"
@@ -31,7 +37,7 @@
         </form>
         <section class="panel">
             <div class="panel-heading">
-                <h2>Усі викладачі</h2>
+                <h2>Усі користувачі</h2>
                 <p>{{ teachers|length }} активних акаунтів</p>
             </div>
             <div class="data-list">
@@ -40,8 +46,9 @@
                         <div class="avatar">{{ teacher['full_name'][0] }}</div>
                         <div>
                             <strong>{{ teacher['full_name'] }}</strong>
-                            <small>{{ teacher['email'] }}</small>
+                            <small>{{ teacher['email'] }} · {{ 'Адміністратор' if teacher['role'] == 'admin' else 'Викладач' }}</small>
                         </div>
+                        {% if teacher['role'] == 'teacher' %}
                         <form action="{{ url_for('delete_teacher', user_id=teacher['id']) }}"
                               method="post">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -49,9 +56,10 @@
                                     type="submit"
                                     aria-label="Видалити {{ teacher['full_name'] }}">Видалити</button>
                         </form>
+                        {% endif %}
                     </article>
                 {% else %}
-                    <p class="empty-state">Ще немає акаунтів викладачів.</p>
+                    <p class="empty-state">Ще немає акаунтів.</p>
                 {% endfor %}
             </div>
         </section>
