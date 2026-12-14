@@ -9,7 +9,7 @@ from werkzeug.security import check_password_hash
 from lesson_fields import LESSON_TYPES, SUBGROUPS
 from models import get_db
 from schedule_dates import requested_week, visible_week_start
-from schedule_service import effective_entry_ids
+from schedule_service import effective_entry_ids, group_slot_conflict
 
 api = Blueprint("api", __name__, url_prefix="/api/<version>")
 TIMES = {
@@ -285,6 +285,8 @@ def create_lesson(version):
     if issue:
         return error(issue, 400)
     db = get_db()
+    if group_slot_conflict(db, values["group_id"], values["day_of_week"], values["pair_number"], values["subgroup"]):
+        return error("У цей час уже є пара для всієї групи або цієї підгрупи.", 409)
     try:
         cursor = db.execute(
             """INSERT INTO schedule_entries
@@ -337,6 +339,8 @@ def update_lesson(version, entry_id):
     if issue:
         return error(issue, 400)
     db = get_db()
+    if group_slot_conflict(db, values["group_id"], values["day_of_week"], values["pair_number"], values["subgroup"], exclude_id=entry_id):
+        return error("У цей час уже є пара для всієї групи або цієї підгрупи.", 409)
     try:
         db.execute(
             """UPDATE schedule_entries SET group_id=?,subject_id=?,teacher_id=?,classroom_id=?,

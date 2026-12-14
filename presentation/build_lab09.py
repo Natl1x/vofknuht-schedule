@@ -14,11 +14,13 @@ OUT = ROOT / 'presentation' / 'lab09.pptx'
 SHOT = ROOT / 'lab-reports' / 'screenshots'
 P = Presentation()
 P.slide_width, P.slide_height = Inches(13.333), Inches(7.5)
-BG = RGBColor(248, 250, 251)
+BG = RGBColor(244, 247, 248)
 INK = RGBColor(31, 42, 52)
 MUTED = RGBColor(91, 107, 119)
-BLUE = RGBColor(35, 82, 117)
-PALE = RGBColor(230, 238, 243)
+BLUE = RGBColor(20, 83, 101)
+PALE = RGBColor(226, 237, 239)
+NAVY = RGBColor(17, 43, 54)
+LIGHT = RGBColor(218, 240, 237)
 WHITE = RGBColor(255, 255, 255)
 BORDER = RGBColor(208, 219, 225)
 
@@ -54,11 +56,15 @@ def text(slide, value, x, y, w, h, size=20, color=INK, bold=False, align=None):
 
 def slide(title, kicker):
     s = P.slides.add_slide(P.slide_layouts[6])
-    s.background.fill.solid(); s.background.fill.fore_color.rgb = BG
-    box(s, .52, .5, .08, 6.48, BLUE, BLUE, False)
-    text(s, kicker.upper(), .86, .46, 10.8, .38, 12, BLUE, True)
-    text(s, title, .86, .89, 11.6, .93, 31, INK, True)
-    text(s, f'ВоФК НУХТ  •  Максим Яцків  •  {len(P.slides):02d} / 16', .86, 7.09, 11.6, .22, 10, MUTED)
+    first = len(P.slides) == 1
+    s.background.fill.solid(); s.background.fill.fore_color.rgb = NAVY if first else BG
+    box(s, .52, .5, .08, 6.48, LIGHT if first else BLUE, LIGHT if first else BLUE, False)
+    text(s, kicker.upper(), .86, .46, 10.8, .38, 12, LIGHT if first else BLUE, True)
+    text(s, title, .86, .89, 11.6, .93, 31, WHITE if first else INK, True)
+    if not first:
+        box(s, .86, 1.74, 11.5, .02, BORDER, BORDER, False)
+        text(s, f'{len(P.slides):02d}', 11.58, .45, .75, .4, 16, BLUE, True, PP_ALIGN.RIGHT)
+    text(s, f'ВоФК НУХТ  •  Максим Яцків  •  {len(P.slides):02d} / 16', .86, 7.09, 11.6, .22, 10, LIGHT if first else MUTED)
     return s
 
 
@@ -70,13 +76,14 @@ def bullets(s, items, x=.97, y=1.95, w=11.2, size=20, gap=.77):
 
 def card(s, x, y, w, h, title, body):
     box(s, x, y, w, h)
-    text(s, title, x+.27, y+.22, w-.54, .55, 22, BLUE, True)
-    text(s, body, x+.27, y+.82, w-.54, h-1.02, 16, INK)
+    box(s, x+.27, y+.21, .6, .06, BLUE, BLUE, False)
+    text(s, title, x+.27, y+.36, w-.54, .55, 22, BLUE, True)
+    text(s, body, x+.27, y+1.02, w-.54, h-1.22, 16, INK)
 
 
 def picture(s, name, x, y, w, h):
     from PIL import Image
-    path = SHOT / name
+    path = (ROOT / name) if '/' in name else (SHOT / name)
     im = Image.open(path)
     ratio = im.width / im.height
     target = w / h
@@ -88,9 +95,9 @@ def picture(s, name, x, y, w, h):
 
 
 s=slide('Інтерактивний навчальний розклад', 'Лабораторна робота №9 · презентація проєкту')
-text(s, 'Формування, публікація та перегляд занять в одному застосунку', 1, 2.4, 10.5, 1.1, 27, BLUE)
-box(s, 1, 4.25, 10.7, 1.25, PALE, PALE)
-text(s, 'Максим Яцків  ·  ІПЗ 21  ·  2026', 1.35, 4.55, 10, .6, 20)
+text(s, 'Формування, публікація та перегляд занять в одному застосунку', 1, 2.4, 10.5, 1.1, 27, LIGHT)
+box(s, 1, 4.25, 10.7, 1.25, RGBColor(31, 68, 78), RGBColor(31, 68, 78))
+text(s, 'Максим Яцків  ·  ІПЗ 21  ·  2026', 1.35, 4.55, 10, .6, 20, WHITE)
 
 s=slide('Проблема та аудиторія', '01 · навіщо потрібен застосунок')
 card(s, .95, 2.05, 3.72, 3.3, 'Студенти', 'Потрібно швидко знайти свою групу, дату, номер пари та аудиторію.')
@@ -119,8 +126,8 @@ picture(s,'lab09-schedule-desktop.png',.92,1.86,7.85,4.75)
 bullets(s,['Вибір групи без додаткової кнопки.', 'Дати й послідовність занять.', 'Пошук, фільтр дня, теми.', 'CSV, iCalendar і друк.'],x=9.0,y=2.1,w=3.35,size=18,gap=.87)
 
 s=slide('Формування розкладу', '06 · адміністрування')
-picture(s,'lab04-admin-schedule.png',.95,2.0,5.7,4.55)
-bullets(s,['Базові щотижневі пари.', 'Таблиця 5 днів × 6 пар на вибраний проміжок дат.', 'Заповнена клітинка замінює базову пару; порожня залишає її.', 'Перевірка зайнятості викладача та аудиторії.'],x=6.85,y=2.0,w=5.45,size=18,gap=1.0)
+picture(s,'presentation/assets/grid-editor.png',.95,2.0,6.2,4.55)
+bullets(s,['Базові щотижневі пари.', 'Таблиця 5 днів × 6 пар на вибраний проміжок дат.', 'Дві підгрупи можуть займатися паралельно.', 'Перевірка зайнятості викладача та аудиторії.'],x=7.35,y=2.0,w=4.95,size=17,gap=1.0)
 
 s=slide('Нові можливості лабораторної №9', '07 · розширення')
 bullets(s,['Пошук за предметом, викладачем, аудиторією та коментарем.', 'Фільтр за днем, експорт CSV і режим друку.', 'Копіювання пари й керування публікацією розкладу групи.', 'Поліпшена форма, перевірка вхідних даних і захист CSV.', 'Після випуску: таблиця пар за датами та перемикання тижнів.'],size=20,gap=.84)
@@ -158,7 +165,7 @@ s=slide('Сценарій живої демонстрації', '12 · що по
 bullets(s,['Обрати групу, перейти на інший тиждень і знайти конкретну пару.', 'Показати експорт CSV та iCalendar для вибраного тижня.', 'Увійти адміністратором і відкрити таблицю розкладу.', 'Увійти викладачем і додати коментар до власної пари.', 'Показати повідомлення про конфлікт або некоректні дані.'],size=20,gap=.83)
 
 s=slide('Перевірка та публічний запуск', '13 · готовність')
-card(s,.95,2.0,3.72,3.45,'59 тестів','Перевірено ролі, API, періоди, міграцію, конфлікти, експорт і резервні копії.')
+card(s,.95,2.0,3.72,3.45,'60 тестів','Перевірено ролі, API, підгрупи, міграцію, конфлікти, експорт і резервні копії.')
 card(s,4.8,2.0,3.72,3.45,'HTTPS','Сайт працює на PythonAnywhere з окремою робочою SQLite-базою.')
 card(s,8.65,2.0,3.72,3.45,'Документація','README, посібник користувача, архітектура, OpenAPI та інструкція розгортання.')
 text(s,'natl1x.pythonanywhere.com',1.0,5.86,11,.7,23,BLUE,True)

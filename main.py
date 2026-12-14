@@ -33,7 +33,7 @@ from api import error as api_error
 from lesson_fields import LESSON_TYPES, SUBGROUPS, split_subject_name
 from models import get_db, init_app
 from schedule_dates import requested_week, visible_week_start
-from schedule_service import effective_entry_ids, overlapping_period, resource_conflict
+from schedule_service import effective_entry_ids, group_slot_conflict, overlapping_period, resource_conflict
 
 app = Flask(__name__)
 production_mode = os.environ.get("SEED_DEMO_DATA", "1") == "0"
@@ -153,7 +153,7 @@ def schedule_query(where="", params=()):
            JOIN classrooms c ON c.id = e.classroom_id
            LEFT JOIN lesson_comments lc ON lc.schedule_entry_id = e.id """
             + where
-            + " ORDER BY e.day_of_week, e.pair_number",
+            + " ORDER BY e.day_of_week, e.pair_number, e.subgroup",
             params,
         )
         .fetchall()
@@ -303,7 +303,7 @@ def calendar_export(group_id):
         lines.extend(
             (
                 "BEGIN:VEVENT",
-                f"UID:vofknuht-{entry['id']}@schedule.local",
+                f"UID:vofknuht-{entry['id']}-{lesson_date.isoformat()}@schedule.local",
                 f"DTSTAMP:{stamp}",
                 f"DTSTART;TZID=Europe/Kyiv:{starts}",
                 f"DTEND;TZID=Europe/Kyiv:{ends}",
@@ -662,6 +662,8 @@ def admin_schedule(entry_id=None):
         try:
             if lesson_type not in LESSON_TYPES or subgroup not in SUBGROUPS:
                 raise ValueError("Оберіть коректний тип заняття та підгрупу.")
+            if group_slot_conflict(db, values[0], values[4], values[5], subgroup, exclude_id=entry_id):
+                raise ValueError("Конфлікт: у цей час уже є пара для всієї групи або цієї підгрупи.")
             payload = (
                 values
                 + TIMES[values[5]]
@@ -710,19 +712,20 @@ def grid_cell_values(form):
     cells = {}
     for day_number in DAYS:
         for pair_number in TIMES:
-            prefix = f"cell_{day_number}_{pair_number}_"
-            raw_subject = form.get(prefix + "subject_id", "")
-            if not raw_subject:
-                continue
-            subject_id = form.get(prefix + "subject_id", type=int)
-            cells[(day_number, pair_number)] = {
-                "subject_id": subject_id,
-                "teacher_id": form.get(prefix + "teacher_id", type=int),
-                "classroom_id": form.get(prefix + "classroom_id", type=int),
-                "lesson_type": form.get(prefix + "lesson_type", ""),
-                "subgroup": form.get(prefix + "subgroup", ""),
-                "is_published": int(prefix + "is_published" in form),
-            }
+            for fixed_subgroup in ("", "1", "2"):
+                prefix = f"cell_{day_number}_{pair_number}_" + (f"sub{fixed_subgroup}_" if fixed_subgroup else "")
+                raw_subject = form.get(prefix + "subject_id", "")
+                if not raw_subject:
+                    continue
+                subgroup = fixed_subgroup or form.get(prefix + "subgroup", "")
+                cells[(day_number, pair_number, subgroup)] = {
+                    "subject_id": form.get(prefix + "subject_id", type=int),
+                    "teacher_id": form.get(prefix + "teacher_id", type=int),
+                    "classroom_id": form.get(prefix + "classroom_id", type=int),
+                    "lesson_type": form.get(prefix + "lesson_type", ""),
+                    "subgroup": subgroup,
+                    "is_published": int(prefix + "is_published" in form),
+                }
     return cells
 
 
@@ -740,7 +743,15 @@ def grid_error(db, group_id, starts_on, ends_on, period_id, cells):
         return "Для групи вже існує період із перетином дат. Відредагуйте його або змініть дати."
     if not cells:
         return "Заповніть хоча б одну клітинку таблиці."
-    for (day_number, pair_number), cell in cells.items():
+    for (day_number, pair_number, subgroup), cell in cells.items():
+        slot = [item for (day, pair, _), item in cells.items() if day == day_number and pair == pair_number]
+        if subgroup == "" and len(slot) > 1:
+            return f"{DAYS[day_number]}, {pair_number} пара: оберіть заняття для всієї групи або для підгруп."
+        if len(slot) > 1 and any(
+            other is not cell and (other["teacher_id"] == cell["teacher_id"] or other["classroom_id"] == cell["classroom_id"])
+            for other in slot
+        ):
+            return f"{DAYS[day_number]}, {pair_number} пара: підгрупам потрібні різні викладачі й аудиторії."
         if cell["lesson_type"] not in LESSON_TYPES or cell["subgroup"] not in SUBGROUPS:
             return f"{DAYS[day_number]}, {pair_number} пара: перевірте тип і підгрупу."
         for table, key, extra in (
@@ -750,6 +761,16 @@ def grid_error(db, group_id, starts_on, ends_on, period_id, cells):
         ):
             if db.execute(f"SELECT 1 FROM {table} WHERE id = ?" + extra, (cell[key],)).fetchone() is None:
                 return f"{DAYS[day_number]}, {pair_number} пара: оберіть предмет, викладача й аудиторію."
+        replaced = {key[2] for key in cells if key[:2] == (day_number, pair_number)}
+        for base in db.execute(
+            """SELECT subgroup, teacher_id, classroom_id FROM schedule_entries
+               WHERE group_id=? AND day_of_week=? AND pair_number=? AND period_id IS NULL""",
+            (group_id, day_number, pair_number),
+        ):
+            if "" in replaced or base["subgroup"] == "" or base["subgroup"] in replaced:
+                continue
+            if base["teacher_id"] == cell["teacher_id"] or base["classroom_id"] == cell["classroom_id"]:
+                return f"{DAYS[day_number]}, {pair_number} пара: викладач або аудиторія зайняті іншою підгрупою."
         first_date = start + timedelta(days=(day_number - 1 - start.weekday()) % 7)
         current_date = first_date
         while current_date <= end:
@@ -812,19 +833,19 @@ def admin_schedule_grid():
                             (group_id, starts_on, ends_on),
                         ).lastrowid
                     old_cells = {
-                        (row["day_of_week"], row["pair_number"]): row["id"]
+                        (row["day_of_week"], row["pair_number"], row["subgroup"]): row["id"]
                         for row in db.execute(
-                            "SELECT id, day_of_week, pair_number FROM schedule_entries WHERE period_id = ?",
+                            "SELECT id, day_of_week, pair_number, subgroup FROM schedule_entries WHERE period_id = ?",
                             (period_id,),
                         )
                     }
-                    for (day_number, pair_number), cell in cells.items():
+                    for (day_number, pair_number, subgroup), cell in cells.items():
                         payload = (
                             group_id, cell["subject_id"], cell["teacher_id"], cell["classroom_id"],
                             day_number, pair_number, *TIMES[pair_number],
                             cell["lesson_type"], cell["subgroup"], cell["is_published"],
                         )
-                        old_id = old_cells.pop((day_number, pair_number), None)
+                        old_id = old_cells.pop((day_number, pair_number, subgroup), None)
                         if old_id:
                             db.execute(
                                 """UPDATE schedule_entries SET group_id=?, subject_id=?, teacher_id=?,
@@ -847,15 +868,15 @@ def admin_schedule_grid():
             except sqlite3.IntegrityError:
                 flash("Не вдалося зберегти таблицю: перевірте конфлікти пар і дані.", "error")
         cell_data = {
-            (day_number, pair_number): {
-                key: request.form.get(f"cell_{day_number}_{pair_number}_{key}", "")
-                for key in ("subject_id", "teacher_id", "classroom_id", "lesson_type", "subgroup")
-            } | {"is_published": f"cell_{day_number}_{pair_number}_is_published" in request.form}
-            for day_number in DAYS for pair_number in TIMES
+            (day_number, pair_number, subgroup): {
+                key: request.form.get(f"cell_{day_number}_{pair_number}_" + (f"sub{subgroup}_" if subgroup else "") + key, "")
+                for key in ("subject_id", "teacher_id", "classroom_id", "lesson_type")
+            } | {"subgroup": subgroup, "is_published": f"cell_{day_number}_{pair_number}_" + (f"sub{subgroup}_" if subgroup else "") + "is_published" in request.form}
+            for day_number in DAYS for pair_number in TIMES for subgroup in ("", "1", "2")
         }
     else:
         cell_data = {
-            (row["day_of_week"], row["pair_number"]): dict(row)
+            (row["day_of_week"], row["pair_number"], row["subgroup"]): dict(row)
             for row in db.execute("SELECT * FROM schedule_entries WHERE period_id = ?", (period_id,))
         } if period else {}
     periods = db.execute(

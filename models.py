@@ -41,14 +41,16 @@ def init_db():
         migrate_lesson_fields(db)
     migrate_schedule_periods(db)
     db.executescript("""
+        DROP INDEX IF EXISTS uq_default_group_slot;
+        DROP INDEX IF EXISTS uq_period_slot;
         CREATE UNIQUE INDEX IF NOT EXISTS uq_default_group_slot
-            ON schedule_entries(group_id, day_of_week, pair_number) WHERE period_id IS NULL;
+            ON schedule_entries(group_id, day_of_week, pair_number, subgroup) WHERE period_id IS NULL;
         CREATE UNIQUE INDEX IF NOT EXISTS uq_default_teacher_slot
             ON schedule_entries(teacher_id, day_of_week, pair_number) WHERE period_id IS NULL;
         CREATE UNIQUE INDEX IF NOT EXISTS uq_default_room_slot
             ON schedule_entries(classroom_id, day_of_week, pair_number) WHERE period_id IS NULL;
         CREATE UNIQUE INDEX IF NOT EXISTS uq_period_slot
-            ON schedule_entries(period_id, day_of_week, pair_number) WHERE period_id IS NOT NULL;
+            ON schedule_entries(period_id, day_of_week, pair_number, subgroup) WHERE period_id IS NOT NULL;
         CREATE INDEX IF NOT EXISTS ix_schedule_period_dates
             ON schedule_periods(group_id, starts_on, ends_on);
     """)

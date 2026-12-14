@@ -141,6 +141,41 @@ def test_period_entries_are_managed_only_through_grid(api_client):
     ).status_code == 200
 
 
+def test_parallel_subgroup_lessons_in_base_and_dated_grid(api_client):
+    admin_session(api_client)
+    base = {
+        "group_id": 1, "day_of_week": 5, "pair_number": 4,
+        "subject_id": 1, "teacher_id": 2, "classroom_id": 1,
+        "lesson_type": "", "subgroup": "1", "is_published": True,
+    }
+    assert api_client.post("/api/v2/lessons", json=base).status_code == 201
+    assert api_client.post("/api/v2/lessons", json={
+        **base, "subject_id": 2, "teacher_id": 3, "classroom_id": 2, "subgroup": "2"
+    }).status_code == 201
+    assert api_client.post("/api/v2/lessons", json={
+        **base, "teacher_id": 3, "classroom_id": 2, "subgroup": ""
+    }).status_code == 409
+
+    data = {
+        "group_id": "1", "starts_on": "2027-01-04", "ends_on": "2027-01-15",
+        "cell_1_1_sub1_subject_id": "2", "cell_1_1_sub1_teacher_id": "2",
+        "cell_1_1_sub1_classroom_id": "1", "cell_1_1_sub1_is_published": "on",
+        "cell_1_1_sub2_subject_id": "1", "cell_1_1_sub2_teacher_id": "3",
+        "cell_1_1_sub2_classroom_id": "2", "cell_1_1_sub2_is_published": "on",
+    }
+    assert api_client.post("/admin/schedule/grid", data=data).status_code == 302
+    lessons = api_client.get("/api/v2/groups/1/lessons?week=2027-01-04").json["lessons"]
+    parallel = [row for row in lessons if row["day_of_week"] == 1 and row["pair_number"] == 1]
+    assert [(row["subgroup"], row["subject"]) for row in parallel] == [
+        ("1", "Математика"), ("2", "Основи програмування")
+    ]
+    assert len([row for row in lessons if row["day_of_week"] == 5 and row["pair_number"] == 4]) == 2
+    assert api_client.post("/admin/schedule/grid", data={
+        **data, "starts_on": "2027-02-01", "ends_on": "2027-02-12",
+        "cell_1_1_sub2_teacher_id": "2",
+    }).status_code == 200
+
+
 def test_period_migration_keeps_lesson_id_and_comment(api_client):
     with api_client.application.app_context():
         db = get_db()

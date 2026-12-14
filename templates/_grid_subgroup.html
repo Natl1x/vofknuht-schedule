@@ -1,0 +1,31 @@
+{% set subcell = cell_data.get((day_number, pair_number, subgroup_number), {}) %}
+{% set subprefix = 'cell_' ~ day_number ~ '_' ~ pair_number ~ '_sub' ~ subgroup_number ~ '_' %}
+<details class="grid-subgroup" {% if subcell.get('subject_id') %}open{% endif %}>
+    <summary>Підгрупа {{ subgroup_number }}</summary>
+    <div class="grid-cell-fields">
+        <select name="{{ subprefix }}subject_id" aria-label="Предмет: {{ day_name }}, {{ pair_number }} пара, підгрупа {{ subgroup_number }}">
+            <option value="">Без заміни</option>
+            {% for subject in subjects %}
+                <option value="{{ subject['id'] }}" {% if subcell.get('subject_id', '')|string == subject['id']|string %}selected{% endif %}>{{ subject['name'] }}</option>
+            {% endfor %}
+        </select>
+        <select name="{{ subprefix }}teacher_id" aria-label="Викладач: {{ day_name }}, {{ pair_number }} пара, підгрупа {{ subgroup_number }}">
+            <option value="">Оберіть викладача</option>
+            {% for teacher in teachers %}
+                <option value="{{ teacher['id'] }}" {% if subcell.get('teacher_id', '')|string == teacher['id']|string %}selected{% endif %}>{{ teacher['full_name'] }}</option>
+            {% endfor %}
+        </select>
+        <select name="{{ subprefix }}classroom_id" aria-label="Аудиторія: {{ day_name }}, {{ pair_number }} пара, підгрупа {{ subgroup_number }}">
+            <option value="">Оберіть аудиторію</option>
+            {% for room in classrooms %}
+                <option value="{{ room['id'] }}" {% if subcell.get('classroom_id', '')|string == room['id']|string %}selected{% endif %}>{{ room['name'] }}</option>
+            {% endfor %}
+        </select>
+        <select name="{{ subprefix }}lesson_type" aria-label="Тип: {{ day_name }}, {{ pair_number }} пара, підгрупа {{ subgroup_number }}">
+            {% for value, label in lesson_types.items() %}
+                <option value="{{ value }}" {% if subcell.get('lesson_type', '') == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <label class="grid-publish"><input type="checkbox" name="{{ subprefix }}is_published" {% if subcell.get('is_published', true) %}checked{% endif %}> Показувати студентам</label>
+    </div>
+</details>

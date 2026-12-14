@@ -18,22 +18,28 @@ def effective_entry_ids(db, group_id, week_start, *, published_only=True):
     for day_number in range(1, 6):
         lesson_date = week_start + timedelta(days=day_number - 1)
         rows = db.execute(
-            """SELECT id, pair_number, is_published FROM schedule_entries
+            """SELECT id, pair_number, subgroup, is_published FROM schedule_entries
                WHERE group_id = ? AND period_id IS NULL AND day_of_week = ?""",
             (group_id, day_number),
         ).fetchall()
-        by_pair = {row["pair_number"]: row for row in rows}
+        by_slot = {(row["pair_number"], row["subgroup"]): row for row in rows}
         period = active_period(db, group_id, lesson_date)
         if period:
             overrides = db.execute(
-                """SELECT id, pair_number, is_published FROM schedule_entries
+                """SELECT id, pair_number, subgroup, is_published FROM schedule_entries
                    WHERE period_id = ? AND day_of_week = ?""",
                 (period["id"], day_number),
             ).fetchall()
-            by_pair.update({row["pair_number"]: row for row in overrides})
+            for row in overrides:
+                pair, subgroup = row["pair_number"], row["subgroup"]
+                if not subgroup:
+                    by_slot = {key: value for key, value in by_slot.items() if key[0] != pair}
+                else:
+                    by_slot.pop((pair, ""), None)
+                by_slot[(pair, subgroup)] = row
         selected.extend(
             row["id"]
-            for _, row in sorted(by_pair.items())
+            for _, row in sorted(by_slot.items())
             if not published_only or row["is_published"]
         )
     return selected
@@ -45,6 +51,16 @@ def overlapping_period(db, group_id, starts_on, ends_on, exclude_id=None):
            AND starts_on <= ? AND ends_on >= ? AND (? IS NULL OR id != ?)
            LIMIT 1""",
         (group_id, ends_on, starts_on, exclude_id, exclude_id),
+    ).fetchone()
+
+
+def group_slot_conflict(db, group_id, day, pair, subgroup, *, period_id=None, exclude_id=None):
+    """A whole-group lesson cannot share a slot with subgroup lessons."""
+    return db.execute(
+        """SELECT id FROM schedule_entries WHERE group_id=? AND day_of_week=? AND pair_number=?
+           AND period_id IS ? AND (? IS NULL OR id != ?)
+           AND (subgroup=? OR subgroup='' OR ?='') LIMIT 1""",
+        (group_id, day, pair, period_id, exclude_id, exclude_id, subgroup, subgroup),
     ).fetchone()
 
 
@@ -67,6 +83,7 @@ def resource_conflict(db, group_id, lesson_date, pair_number, teacher_id, classr
                     WHERE replacement.group_id = e.group_id
                       AND replacement.day_of_week = e.day_of_week
                       AND replacement.pair_number = e.pair_number
+                      AND (replacement.subgroup = e.subgroup OR replacement.subgroup = '' OR e.subgroup = '')
                       AND p.starts_on <= ? AND p.ends_on >= ?
                 ))
              )

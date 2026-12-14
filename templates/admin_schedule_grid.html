@@ -4,7 +4,7 @@
     <section class="page-heading admin-heading">
         <p class="eyebrow">Адмінпанель / розклад</p>
         <h1>{{ 'Редагування періоду' if period else 'Розклад у таблиці' }}</h1>
-        <p class="lead">Оберіть групу й дати. Заповнені клітинки щотижня замінюють базові пари лише в цьому проміжку; порожні залишають базовий розклад.</p>
+        <p class="lead">Оберіть групу й дати. Для одного часу можна задати заняття всій групі або окремо підгрупам 1 і 2.</p>
     </section>
     {% include "_admin_nav.html" %}
 
@@ -44,10 +44,11 @@
                         <tr>
                             <th scope="row"><strong>{{ pair_number }}</strong><span>{{ hours[0] }}–{{ hours[1] }}</span></th>
                             {% for day_number, day_name in days.items() %}
-                                {% set cell = cell_data.get((day_number, pair_number), {}) %}
+                                {% set cell = cell_data.get((day_number, pair_number, ''), {}) %}
                                 {% set prefix = 'cell_' ~ day_number ~ '_' ~ pair_number ~ '_' %}
                                 <td>
                                     <div class="grid-cell">
+                                        <span class="grid-whole-label">Уся група</span>
                                         <select name="{{ prefix }}subject_id" aria-label="Предмет: {{ day_name }}, {{ pair_number }} пара">
                                             <option value="">Без заміни</option>
                                             {% for subject in subjects %}
@@ -74,14 +75,15 @@
                                                         <option value="{{ value }}" {% if cell.get('lesson_type', '') == value %}selected{% endif %}>{{ label }}</option>
                                                     {% endfor %}
                                                 </select>
-                                                <select name="{{ prefix }}subgroup" aria-label="Підгрупа: {{ day_name }}, {{ pair_number }} пара">
-                                                    {% for value, label in subgroups.items() %}
-                                                        <option value="{{ value }}" {% if cell.get('subgroup', '') == value %}selected{% endif %}>{{ label }}</option>
-                                                    {% endfor %}
-                                                </select>
+                                                <input type="hidden" name="{{ prefix }}subgroup" value="">
                                                 <label class="grid-publish"><input type="checkbox" name="{{ prefix }}is_published" {% if cell.get('is_published', true) %}checked{% endif %}> Показувати студентам</label>
                                             </div>
                                         </details>
+                                    </div>
+                                    <div class="grid-subgroup-list">
+                                        {% for subgroup_number in ('1', '2') %}
+                                            {% include '_grid_subgroup.html' %}
+                                        {% endfor %}
                                     </div>
                                 </td>
                             {% endfor %}
@@ -91,7 +93,7 @@
                 </table>
             </div>
             <div class="grid-editor-footer">
-                <p>Для незаповнених клітинок залишиться базова пара. Якщо очистити заповнену клітинку, базова пара повернеться.</p>
+                <p>У межах однієї пари заповнюйте «Уся група» або підгрупи. Для незаповнених підгруп залишаться їхні базові пари.</p>
                 <button class="button" type="submit">Зберегти таблицю</button>
             </div>
         </form>
