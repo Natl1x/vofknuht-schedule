@@ -212,3 +212,14 @@ def test_period_migration_keeps_lesson_id_and_comment(api_client):
         assert tuple(lesson) == (51, None)
         assert comment["body"] == "Зберегти коментар"
         assert db.execute("PRAGMA foreign_key_check").fetchone() is None
+
+
+def test_older_subgroup_survives_period_edit(api_client):
+    admin_session(api_client)
+    data = grid_data(cell_1_1_subgroup="3")
+    assert api_client.post("/admin/schedule/grid", data=data).status_code == 302
+    page = api_client.get("/admin/schedule/grid?period=1").get_data(as_text=True)
+    assert 'name="cell_1_1_sub3_subject_id"' in page
+    fields = {key.replace("cell_1_1_", "cell_1_1_sub3_"): value for key, value in data.items()}
+    assert api_client.post("/admin/schedule/grid?period=1", data=fields).status_code == 302
+    assert api_client.get("/api/v2/groups/1/lessons?week=2027-01-04").json["lessons"][0]["subgroup"] == "3"

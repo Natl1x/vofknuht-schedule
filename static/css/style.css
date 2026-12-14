@@ -393,8 +393,7 @@ input::file-selector-button {
   font: inherit;
   cursor: pointer;
 }
-.login-form,
-.narrow {
+.container.login-page {
   max-width: 520px;
 }
 .form-grid {

@@ -151,7 +151,7 @@ def schedule_query(where="", params=()):
            FROM schedule_entries e JOIN groups gr ON gr.id = e.group_id
            JOIN subjects s ON s.id = e.subject_id JOIN users u ON u.id = e.teacher_id
            JOIN classrooms c ON c.id = e.classroom_id
-           LEFT JOIN lesson_comments lc ON lc.schedule_entry_id = e.id """
+           LEFT JOIN lesson_comments lc ON lc.schedule_entry_id = e.id AND lc.teacher_id = e.teacher_id """
             + where
             + " ORDER BY e.day_of_week, e.pair_number, e.subgroup",
             params,
@@ -506,7 +506,6 @@ def admin():
     counts = {
         name: db.execute(f"SELECT COUNT(*) AS count FROM {name}").fetchone()["count"]
         for name in (
-            "users",
             "groups",
             "subjects",
             "classrooms",
@@ -514,6 +513,7 @@ def admin():
             "feedback",
         )
     }
+    counts["teachers"] = db.execute("SELECT count(*) FROM users WHERE role = 'teacher'").fetchone()[0]
     return render_template("admin.html", counts=counts)
 
 
@@ -712,7 +712,7 @@ def grid_cell_values(form):
     cells = {}
     for day_number in DAYS:
         for pair_number in TIMES:
-            for fixed_subgroup in ("", "1", "2"):
+            for fixed_subgroup in SUBGROUPS:
                 prefix = f"cell_{day_number}_{pair_number}_" + (f"sub{fixed_subgroup}_" if fixed_subgroup else "")
                 raw_subject = form.get(prefix + "subject_id", "")
                 if not raw_subject:
@@ -872,7 +872,9 @@ def admin_schedule_grid():
                 key: request.form.get(f"cell_{day_number}_{pair_number}_" + (f"sub{subgroup}_" if subgroup else "") + key, "")
                 for key in ("subject_id", "teacher_id", "classroom_id", "lesson_type")
             } | {"subgroup": subgroup, "is_published": f"cell_{day_number}_{pair_number}_" + (f"sub{subgroup}_" if subgroup else "") + "is_published" in request.form}
-            for day_number in DAYS for pair_number in TIMES for subgroup in ("", "1", "2")
+            for day_number in DAYS for pair_number in TIMES for subgroup in SUBGROUPS if request.form.get(
+                f"cell_{day_number}_{pair_number}_" + (f"sub{subgroup}_" if subgroup else "") + "subject_id"
+            )
         }
     else:
         cell_data = {
@@ -935,7 +937,9 @@ def set_group_publication():
 @role_required("admin")
 def delete_schedule(entry_id):
     db = get_db()
-    db.execute("DELETE FROM schedule_entries WHERE id = ?", (entry_id,))
+    deleted = db.execute("DELETE FROM schedule_entries WHERE id = ? AND period_id IS NULL", (entry_id,))
+    if not deleted.rowcount:
+        abort(404)
     db.commit()
     flash("Пару видалено.", "success")
     return redirect(url_for("admin_schedule"))
@@ -950,6 +954,21 @@ def admin_feedback():
         .execute("SELECT * FROM feedback ORDER BY created_at DESC")
         .fetchall(),
     )
+
+
+@app.post("/admin/feedback/<int:feedback_id>/edit")
+@role_required("admin")
+def edit_feedback(feedback_id):
+    message = request.form.get("message", "").strip()
+    if not 1 <= len(message) <= 5000:
+        flash("Введіть від 1 до 5000 символів.", "error")
+    else:
+        db = get_db()
+        with db:
+            if not db.execute("UPDATE feedback SET message=? WHERE id=?", (message, feedback_id)).rowcount:
+                abort(404)
+        flash("Зміни до відгуку збережено.", "success")
+    return redirect(url_for("admin_feedback"))
 
 
 @app.post("/admin/feedback/<int:feedback_id>/delete")

@@ -21,6 +21,14 @@
                         <small>{{ item['email'] }} · {{ item['created_at'] }}</small>
                     </div>
                     <p>{{ item['message'] }}</p>
+                    <details>
+                        <summary>Редагувати відгук</summary>
+                        <form class="form-card" method="post" action="{{ url_for('edit_feedback', feedback_id=item['id']) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <label>Текст відгуку<textarea name="message" required maxlength="5000">{{ item['message'] }}</textarea></label>
+                            <button class="button">Зберегти</button>
+                        </form>
+                    </details>
                 </div>
                 <form action="{{ url_for('delete_feedback', feedback_id=item['id']) }}"
                       method="post">

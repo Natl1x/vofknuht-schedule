@@ -1,0 +1,23 @@
+name: Compose smoke test
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the web service and reverse proxy
+        run: |
+          cp .env.example .env
+          docker compose up --build --wait --wait-timeout 120
+          curl --fail --silent http://localhost:8080/health
+          curl --fail --silent http://localhost:8080/static/css/style.css > /dev/null
+      - name: Verify SQLite persistence after container replacement
+        run: |
+          docker compose exec -T web python -c "import sqlite3; db=sqlite3.connect('/app/data/schedule.db'); db.execute(\"insert into groups(name,course) values('CI',1)\"); db.commit()"
+          docker compose up -d --force-recreate --wait
+          curl --fail --silent http://localhost:8080/api/v2/groups | jq -e '.groups | any(.name == "CI")'
+      - if: failure()
+        run: docker compose logs

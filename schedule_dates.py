@@ -17,7 +17,9 @@ def requested_week(value):
     if value:
         try:
             selected = date.fromisoformat(value)
-            return selected - timedelta(days=selected.weekday())
+            monday = selected - timedelta(days=selected.weekday())
+            if date.min + timedelta(weeks=1) <= monday <= date.max - timedelta(weeks=1):
+                return monday
         except ValueError:
             pass
     return visible_week_start()

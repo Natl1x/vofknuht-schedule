@@ -76,7 +76,7 @@ def lesson_row(entry_id, *, published_only=False):
            FROM schedule_entries e JOIN groups gr ON gr.id=e.group_id
            JOIN subjects s ON s.id=e.subject_id JOIN users u ON u.id=e.teacher_id
            JOIN classrooms c ON c.id=e.classroom_id
-           LEFT JOIN lesson_comments lc ON lc.schedule_entry_id=e.id
+           LEFT JOIN lesson_comments lc ON lc.schedule_entry_id=e.id AND lc.teacher_id=e.teacher_id
            WHERE e.id=?"""
             + clause,
             (entry_id,),
@@ -139,6 +139,8 @@ def validate_lesson(data, existing=None):
             return None, f"{key} має бути додатним цілим числом."
     if values["day_of_week"] not in range(1, 6) or values["pair_number"] not in TIMES:
         return None, "День має бути 1–5, номер пари 1–6."
+    if not isinstance(values["lesson_type"], str) or not isinstance(values["subgroup"], str):
+        return None, "Тип заняття й підгрупа мають бути рядками."
     if values["lesson_type"] not in LESSON_TYPES or values["subgroup"] not in SUBGROUPS:
         return None, "Некоректний тип заняття або підгрупа."
     if type(values["is_published"]) is not bool:

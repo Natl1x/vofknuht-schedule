@@ -81,7 +81,7 @@
                                         </details>
                                     </div>
                                     <div class="grid-subgroup-list">
-                                        {% for subgroup_number in ('1', '2') %}
+                                        {% for subgroup_number in subgroups if subgroup_number and (subgroup_number in ('1', '2') or (day_number, pair_number, subgroup_number) in cell_data) %}
                                             {% include '_grid_subgroup.html' %}
                                         {% endfor %}
                                     </div>
